@@ -157,6 +157,7 @@ version = "1.0.0"
 dependencies = [
  "anyhow",
  "asr1-device",
+ "asr1-host",
  "asr1-protocol",
  "asr1-update",
  "clap",
@@ -178,11 +179,24 @@ name = "asr1-gui"
 version = "1.0.0"
 dependencies = [
  "asr1-device",
+ "asr1-host",
  "asr1-protocol",
  "asr1-update",
  "eframe",
  "egui",
  "image",
+]
+
+[[package]]
+name = "asr1-host"
+version = "1.0.0"
+dependencies = [
+ "asr1-device",
+ "asr1-protocol",
+ "libc",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

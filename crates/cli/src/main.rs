@@ -50,6 +50,45 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
+    Dump {
+        id: Option<String>,
+        #[arg(long, default_value_t = 64)]
+        len: usize,
+    },
+    Daemon,
+    Macro {
+        #[command(subcommand)]
+        command: MacroCommand,
+    },
+    Profile {
+        #[command(subcommand)]
+        command: ProfileCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum MacroCommand {
+    List,
+    Play { index: usize },
+    Record {
+        index: usize,
+        #[arg(long, default_value_t = 10)]
+        seconds: u64,
+    },
+    Add { name: String },
+    Remove { index: usize },
+    Export { path: String },
+    Import { path: String },
+}
+
+#[derive(Subcommand)]
+enum ProfileCommand {
+    List,
+    Save { name: String },
+    Apply { index: usize },
+    Delete { index: usize },
+    Export { path: String },
+    Import { path: String },
 }
 
 fn parse_color(text: &str) -> Result<[u8; 3]> {
@@ -61,6 +100,148 @@ fn parse_color(text: &str) -> Result<[u8; 3]> {
     let g = u8::from_str_radix(&s[2..4], 16)?;
     let b = u8::from_str_radix(&s[4..6], 16)?;
     Ok([r, g, b])
+}
+
+fn run_macro(command: MacroCommand) -> Result<()> {
+    let mut set = asr1_host::macros::MacroSet::load();
+    match command {
+        MacroCommand::List => {
+            if set.macros.is_empty() {
+                println!("no macros");
+            }
+            for (index, entry) in set.macros.iter().enumerate() {
+                println!("{}. {} ({} steps)", index + 1, entry.name, entry.steps.len());
+            }
+        }
+        MacroCommand::Play { index } => {
+            let entry = set
+                .macros
+                .get(index.saturating_sub(1))
+                .ok_or_else(|| anyhow::anyhow!("no macro {index}"))?;
+            asr1_host::daemon::play("asr1 macro", &entry.steps)
+                .map_err(|error| anyhow::anyhow!(error))?;
+        }
+        MacroCommand::Record { index, seconds } => {
+            let position = index.saturating_sub(1);
+            if set.macros.get(position).is_none() {
+                return Err(anyhow::anyhow!("no macro {index}"));
+            }
+            println!("recording for {seconds} s; esc stops");
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let steps = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            asr1_host::record::record(
+                stop,
+                std::sync::Arc::clone(&steps),
+                std::time::Duration::from_secs(seconds),
+            )
+            .map_err(|error| anyhow::anyhow!(error))?;
+            let captured = steps.lock().map(|buffer| buffer.clone()).unwrap_or_default();
+            if captured.is_empty() {
+                println!("nothing was recorded");
+            } else {
+                if let Some(entry) = set.macros.get_mut(position) {
+                    entry.steps.extend(captured);
+                }
+                println!("{}", set.save()?.display());
+            }
+        }
+        MacroCommand::Add { name } => {
+            set.insert(&name);
+            println!("{}", set.save()?.display());
+        }
+        MacroCommand::Remove { index } => {
+            set.remove(index.saturating_sub(1));
+            println!("{}", set.save()?.display());
+        }
+        MacroCommand::Export { path } => {
+            let target = std::path::PathBuf::from(path);
+            set.export(&target)?;
+            println!("{}", target.display());
+        }
+        MacroCommand::Import { path } => {
+            let source = std::path::PathBuf::from(path);
+            let mut incoming = asr1_host::macros::MacroSet::import(&source)?;
+            set.macros.append(&mut incoming.macros);
+            println!("{}", set.save()?.display());
+        }
+    }
+    Ok(())
+}
+
+fn run_profile(command: ProfileCommand) -> Result<()> {
+    let mut set = asr1_host::profiles::ProfileSet::load();
+    match command {
+        ProfileCommand::List => {
+            for (index, entry) in set.profiles.iter().enumerate() {
+                let mark = if set.active == Some(index) { "*" } else { " " };
+                println!("{mark}{}. {}", index + 1, entry.name);
+            }
+            if set.profiles.is_empty() {
+                println!("no profiles");
+            }
+        }
+        ProfileCommand::Save { name } => {
+            let device = open()?;
+            let profile = asr1_host::profiles::snapshot(&device, &name)
+                .map_err(|error| anyhow::anyhow!(error))?;
+            let index = set.insert(profile);
+            set.active = Some(index - 1);
+            println!("{}", set.save()?.display());
+        }
+        ProfileCommand::Apply { index } => {
+            let profile = set
+                .profiles
+                .get(index.saturating_sub(1))
+                .ok_or_else(|| anyhow::anyhow!("no profile {index}"))?
+                .clone();
+            let device = open()?;
+            asr1_host::profiles::apply(&device, &profile)
+                .map_err(|error| anyhow::anyhow!(error))?;
+            set.active = Some(index - 1);
+            let _ = set.save();
+            println!("applied {}", profile.name);
+        }
+        ProfileCommand::Delete { index } => {
+            set.remove(index.saturating_sub(1));
+            println!("{}", set.save()?.display());
+        }
+        ProfileCommand::Export { path } => {
+            let target = std::path::PathBuf::from(path);
+            set.export(&target)?;
+            println!("{}", target.display());
+        }
+        ProfileCommand::Import { path } => {
+            let source = std::path::PathBuf::from(path);
+            let mut incoming = asr1_host::profiles::ProfileSet::import(&source)?;
+            set.profiles.append(&mut incoming.profiles);
+            println!("{}", set.save()?.display());
+        }
+    }
+    Ok(())
+}
+
+fn parse_id(text: &str) -> Result<u8> {
+    let body = text.trim().trim_start_matches("0x");
+    u8::from_str_radix(body, 16).with_context(|| format!("report id {text}"))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect::<Vec<_>>().join(" ")
+}
+
+fn read_any(dev: &Device, id: u8, len: usize) -> Result<Vec<u8>> {
+    let request = asr1_protocol::report::ReadRequest::new(id, len as u8, 1).to_bytes();
+    dev.set_feature(&request)?;
+    std::thread::sleep(Duration::from_millis(if dev.is_wired() { 150 } else { 550 }));
+    let probe = dev.get_feature(0xA0, 8)?;
+    if probe.get(1) != Some(&1) {
+        bail!("no handshake ({})", hex(&probe));
+    }
+    let block = dev.get_feature(id, len)?;
+    if block.first() != Some(&id) {
+        bail!("unexpected id ({})", hex(&block));
+    }
+    Ok(block)
 }
 
 fn open() -> Result<Device> {
@@ -211,6 +392,41 @@ fn main() -> Result<()> {
             dev.write_report(&Report::Polling(rate))?;
             println!("config applied");
         }
+        Command::Dump { id, len } => {
+            let dev = open()?;
+            let ids: Vec<u8> = match id.as_deref() {
+                Some(text) => vec![parse_id(text)?],
+                None => (0x04..=0x24).collect(),
+            };
+            for block in ids {
+                match read_any(&dev, block, len) {
+                    Ok(bytes) => println!("{block:02x}  {}", hex(&bytes)),
+                    Err(error) => println!("{block:02x}  {error}"),
+                }
+            }
+        }
+        Command::Daemon => {
+            println!("watching the mouse buttons");
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let notice = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let signal = std::sync::Arc::clone(&notice);
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(asr1_host::daemon::run_reporting(stop, signal));
+            });
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let text = notice.lock().ok().and_then(|slot| slot.clone());
+            if let Some(text) = text {
+                eprintln!("{text}");
+            }
+            match rx.recv() {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => return Err(anyhow::anyhow!(error)),
+                Err(_) => {}
+            }
+        }
+        Command::Macro { command } => run_macro(command)?,
+        Command::Profile { command } => run_profile(command)?,
         Command::Update { check } => match asr1_update::check()? {
             Some(release) => {
                 println!("current {}", asr1_update::VERSION);

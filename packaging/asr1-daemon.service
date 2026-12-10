@@ -1,0 +1,12 @@
+[Unit]
+Description=Attack Shark R1 macro daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/asr1 daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -1,4 +1,6 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
@@ -6,6 +8,10 @@ use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 use asr1_device::Device;
 use asr1_protocol::report::{Buttons, DpiBlock, PowerBlock, Report};
 use asr1_protocol::PollingRate;
+
+use asr1_host::keymap;
+use asr1_host::macros::{MacroSet, Step};
+use asr1_host::profiles::ProfileSet;
 
 use crate::i18n::{action_name, table, Lang, ACTIONS};
 use crate::theme;
@@ -25,6 +31,22 @@ pub struct App {
     power: PowerBlock,
     polling: PollingRate,
     buttons: Buttons,
+    macros: MacroSet,
+    macro_sel: usize,
+    macro_key: u16,
+    macro_mouse: u16,
+    macro_path: String,
+    profile_path: String,
+    macro_delay: u32,
+    profiles: ProfileSet,
+    profile_sel: usize,
+    profile_name: String,
+    recording: Option<Arc<AtomicBool>>,
+    record_steps: Arc<std::sync::Mutex<Vec<Step>>>,
+    record_rx: Option<Receiver<Result<(), String>>>,
+    macro_daemon: Option<Arc<AtomicBool>>,
+    macro_daemon_notice: Arc<std::sync::Mutex<Option<String>>>,
+    macro_daemon_error: Option<String>,
     logo: egui::TextureHandle,
     mark: egui::TextureHandle,
     update_tx: Sender<UpdateMsg>,
@@ -45,6 +67,8 @@ enum Tab {
     Polling,
     Power,
     Buttons,
+    Macros,
+    Profiles,
     About,
 }
 
@@ -54,6 +78,8 @@ impl App {
             "polling" => Tab::Polling,
             "power" => Tab::Power,
             "buttons" => Tab::Buttons,
+            "macros" => Tab::Macros,
+            "profiles" => Tab::Profiles,
             "about" => Tab::About,
             _ => Tab::Dpi,
         };
@@ -81,6 +107,28 @@ impl App {
             power: PowerBlock::default_r1(),
             polling: PollingRate::Hz1000,
             buttons: Buttons::default_r1(),
+            macros: MacroSet::load(),
+            macro_sel: 0,
+            macro_key: 0x04,
+            macro_mouse: 0x110,
+            macro_path: asr1_host::paths::config_dir()
+                .join("macros.json")
+                .display()
+                .to_string(),
+            profile_path: asr1_host::paths::config_dir()
+                .join("profiles.json")
+                .display()
+                .to_string(),
+            macro_delay: 50,
+            profiles: ProfileSet::load(),
+            profile_sel: 0,
+            profile_name: String::new(),
+            recording: None,
+            record_steps: Arc::new(std::sync::Mutex::new(Vec::new())),
+            record_rx: None,
+            macro_daemon: None,
+            macro_daemon_notice: Arc::new(std::sync::Mutex::new(None)),
+            macro_daemon_error: None,
             logo: load_texture(
                 ctx,
                 "logo",
@@ -270,7 +318,7 @@ impl App {
                 self.write(Report::Buttons(buttons));
             }
             Tab::Polling => self.write(Report::Polling(self.polling)),
-            Tab::About => {}
+            Tab::About | Tab::Macros | Tab::Profiles => {}
         }
     }
 
@@ -356,6 +404,8 @@ impl App {
             (Tab::Polling, t.tab_polling),
             (Tab::Power, t.tab_power),
             (Tab::Buttons, t.tab_buttons),
+            (Tab::Macros, t.tab_macros),
+            (Tab::Profiles, t.tab_profiles),
             (Tab::About, t.tab_about),
         ];
         ui.add_space(14.0);
@@ -592,15 +642,22 @@ impl App {
                 .num_columns(4)
                 .spacing(Vec2::new(12.0, 7.0))
                 .show(ui, |ui| {
-                    for row in 0..9 {
+                    let rows = SLOTS.len().div_ceil(2);
+                    for row in 0..rows {
                         for column in 0..2 {
-                            let slot = row + column * 9;
+                            let Some(&slot) = SLOTS.get(row + column * rows) else {
+                                continue;
+                            };
                             let label = slot_name(slot, self.lang);
                             widgets::row_label(ui, &label, label_w);
                             let width = (half - label_w - 12.0).max(110.0);
                             let mut code = self.buttons.entries[slot][0];
+                            let mut param = self.buttons.entries[slot][2];
+                            let macros = self.macros.macros.len().max(1);
                             let selected = if code == 0 {
                                 t.none.to_string()
+                            } else if code == 0x12 {
+                                format!("Macro {}", param.max(1))
                             } else {
                                 action_name(code, self.lang)
                             };
@@ -610,12 +667,26 @@ impl App {
                                 .show_ui(ui, |ui| {
                                     let mut changed = false;
                                     if ui.selectable_value(&mut code, 0, t.none).changed() {
+                                        param = 0;
                                         changed = true;
                                     }
                                     for (value, ru, en) in ACTIONS {
                                         let label = if self.lang.ru() { *ru } else { *en };
+                                        if *value == 0x12 {
+                                            for index in 1..=macros {
+                                                let picked =
+                                                    ui.selectable_label(code == 0x12 && param == index as u8, format!("Macro {index}"));
+                                                if picked.clicked() {
+                                                    code = 0x12;
+                                                    param = index as u8;
+                                                    changed = true;
+                                                }
+                                            }
+                                            continue;
+                                        }
                                         if ui.selectable_value(&mut code, *value, label).changed()
                                         {
+                                            param = 0;
                                             changed = true;
                                         }
                                     }
@@ -625,9 +696,666 @@ impl App {
                                 .unwrap_or(false)
                             {
                                 self.buttons.entries[slot][0] = code;
+                                self.buttons.entries[slot][2] = param;
                             }
                         }
                         ui.end_row();
+                    }
+                });
+        });
+    }
+
+    fn macros_tab(&mut self, ui: &mut egui::Ui) {
+        let t = table(self.lang);
+        let names: Vec<String> = self
+            .macros
+            .macros
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        let count = names.len();
+        if count > 0 && self.macro_sel >= count {
+            self.macro_sel = count - 1;
+        }
+        widgets::card(ui, t.macros_title, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(236.0);
+                    widgets::row_label(ui, t.macro_list, 120.0);
+                    egui::ScrollArea::vertical()
+                        .id_salt("macro_list")
+                        .max_height(330.0)
+                        .show(ui, |ui| {
+                            if names.is_empty() {
+                                ui.label(
+                                    RichText::new(t.macro_empty).size(12.0).color(theme::MUTED),
+                                );
+                            }
+                            for (index, name) in names.iter().enumerate() {
+                                let selected = index == self.macro_sel;
+                                if ui
+                                    .selectable_label(
+                                        selected,
+                                        RichText::new(format!("{}. {name}", index + 1)).size(12.0),
+                                    )
+                                    .clicked()
+                                {
+                                    self.macro_sel = index;
+                                }
+                            }
+                        });
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new("+").size(14.0))
+                                    .min_size(Vec2::new(34.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            let label = format!("Macro {}", count + 1);
+                            self.macro_sel = self.macros.insert(&label) - 1;
+                            let _ = self.macros.save();
+                        }
+                        if ui
+                            .add_enabled(
+                                count > 0,
+                                egui::Button::new(RichText::new("−").size(14.0))
+                                    .min_size(Vec2::new(34.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            self.macros.remove(self.macro_sel);
+                            self.macro_sel = self.macro_sel.saturating_sub(1);
+                            let _ = self.macros.save();
+                        }
+                    });
+                });
+                ui.add_space(18.0);
+                let (line, _) = ui.allocate_exact_size(Vec2::new(1.0, 300.0), Sense::hover());
+                ui.painter().rect_filled(line, 0, theme::BORDER);
+                ui.add_space(18.0);
+                ui.vertical(|ui| {
+                    let Some(entry) = self.macros.macros.get(self.macro_sel).cloned() else {
+                        return;
+                    };
+                    ui.horizontal(|ui| {
+                        widgets::row_label(ui, t.macro_name, 120.0);
+                        let mut name = entry.name.clone();
+                        if ui
+                            .add_sized(
+                                [260.0, 24.0],
+                                egui::TextEdit::singleline(&mut name).char_limit(30),
+                            )
+                            .changed()
+                        {
+                            self.macros.rename(self.macro_sel, &name);
+                            let _ = self.macros.save();
+                        }
+                    });
+                    ui.add_space(8.0);
+                    widgets::row_label(ui, t.macro_steps, 120.0);
+                    let mut action: Option<usize> = None;
+                    let mut edited = entry.clone();
+                    let labels: Vec<String> =
+                        edited.steps.iter().map(|step| step.label()).collect();
+                    let mut swap: Option<(usize, usize)> = None;
+                    egui::ScrollArea::vertical()
+                        .id_salt("macro_steps")
+                        .max_height(210.0)
+                        .show(ui, |ui| {
+                            if labels.is_empty() {
+                                ui.label(
+                                    RichText::new(t.macro_empty).size(12.0).color(theme::MUTED),
+                                );
+                            }
+                            for (index, label) in labels.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(format!("{:>2}. {}", index + 1, label))
+                                            .size(12.0),
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui
+                                                .add(
+                                                    egui::Button::new(
+                                                        RichText::new("×").size(13.0),
+                                                    )
+                                                    .min_size(Vec2::new(24.0, 22.0))
+                                                    .fill(theme::PANEL),
+                                                )
+                                                .clicked()
+                                            {
+                                                action = Some(index);
+                                            }
+                                            let down = egui::Button::new(
+                                                RichText::new("↓").size(13.0),
+                                            )
+                                            .min_size(Vec2::new(24.0, 22.0))
+                                            .fill(theme::PANEL);
+                                            if ui
+                                                .add_enabled(index + 1 < labels.len(), down)
+                                                .clicked()
+                                            {
+                                                swap = Some((index, index + 1));
+                                            }
+                                            let up = egui::Button::new(
+                                                RichText::new("↑").size(13.0),
+                                            )
+                                            .min_size(Vec2::new(24.0, 22.0))
+                                            .fill(theme::PANEL);
+                                            if ui.add_enabled(index > 0, up).clicked() {
+                                                swap = Some((index, index - 1));
+                                            }
+                                        },
+                                    );
+                                });
+                            }
+                        });
+                    if let Some(index) = action {
+                        edited.steps.remove(index);
+                    }
+                    if let Some((from, to)) = swap {
+                        edited.steps.swap(from, to);
+                    }
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        widgets::row_label(ui, t.macro_key, 76.0);
+                        let label = keymap::key_label(self.macro_key).unwrap_or("key");
+                        egui::ComboBox::from_id_salt("macro_key")
+                            .selected_text(RichText::new(label).size(12.0))
+                            .width(150.0)
+                            .show_ui(ui, |ui| {
+                                for (usage, _, name) in keymap::KEYS {
+                                    ui.selectable_value(&mut self.macro_key, *usage, *name);
+                                }
+                            });
+                        ui.add_space(8.0);
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.macro_add_down).size(12.0))
+                                    .min_size(Vec2::new(112.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            edited.steps.push(Step::Key {
+                                usage: self.macro_key,
+                                down: true,
+                            });
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.macro_add_up).size(12.0))
+                                    .min_size(Vec2::new(112.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            edited.steps.push(Step::Key {
+                                usage: self.macro_key,
+                                down: false,
+                            });
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        widgets::row_label(ui, t.macro_delay, 76.0);
+                        ui.add(
+                            egui::DragValue::new(&mut self.macro_delay)
+                                .range(1..=5000)
+                                .speed(5.0)
+                                .suffix(" ms"),
+                        );
+                        ui.add_space(8.0);
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.macro_add_delay).size(12.0))
+                                    .min_size(Vec2::new(146.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            edited.steps.push(Step::Delay {
+                                ms: self.macro_delay,
+                            });
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(t.macro_play)
+                                            .size(12.0)
+                                            .strong()
+                                            .color(theme::ON_ACCENT),
+                                    )
+                                    .min_size(Vec2::new(120.0, 28.0))
+                                    .corner_radius(8)
+                                    .fill(theme::ACCENT),
+                                )
+                                .clicked()
+                            {
+                                let steps = edited.steps.clone();
+                                std::thread::spawn(move || {
+                                    let _ = asr1_host::daemon::play("asr1 macro", &steps);
+                                });
+                            }
+                        });
+                    });
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        widgets::row_label(ui, t.macro_mouse, 76.0);
+                        let label = keymap::BUTTONS
+                            .iter()
+                            .find(|(code, _, _)| *code == self.macro_mouse)
+                            .map(|(_, _, name)| *name)
+                            .unwrap_or("Left");
+                        egui::ComboBox::from_id_salt("macro_mouse")
+                            .selected_text(RichText::new(label).size(12.0))
+                            .width(150.0)
+                            .show_ui(ui, |ui| {
+                                for (code, _, name) in keymap::BUTTONS {
+                                    ui.selectable_value(&mut self.macro_mouse, *code, *name);
+                                }
+                            });
+                        ui.add_space(8.0);
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.macro_add_down).size(12.0))
+                                    .min_size(Vec2::new(112.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            edited.steps.push(Step::Button {
+                                code: self.macro_mouse,
+                                down: true,
+                            });
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.macro_add_up).size(12.0))
+                                    .min_size(Vec2::new(112.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            edited.steps.push(Step::Button {
+                                code: self.macro_mouse,
+                                down: false,
+                            });
+                        }
+                    });
+                    if edited != entry {
+                        if let Some(slot) = self.macros.macros.get_mut(self.macro_sel) {
+                            *slot = edited;
+                        }
+                        let _ = self.macros.save();
+                    }
+                });
+            });
+            ui.add_space(10.0);
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        widgets::row_label(ui, t.macro_file, 76.0);
+                        ui.add_sized(
+                            [400.0, 24.0],
+                            egui::TextEdit::singleline(&mut self.macro_path),
+                        );
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.macro_export).size(12.0))
+                                    .min_size(Vec2::new(92.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            let path = std::path::PathBuf::from(self.macro_path.clone());
+                            match self.macros.export(&path) {
+                                Ok(()) => self.status = Some(path.display().to_string()),
+                                Err(error) => self.status = Some(error.to_string()),
+                            }
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t.macro_import).size(12.0))
+                                    .min_size(Vec2::new(92.0, 26.0))
+                                    .corner_radius(7)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            let path = std::path::PathBuf::from(self.macro_path.clone());
+                            match MacroSet::import(&path) {
+                                Ok(mut incoming) => {
+                                    self.macros.macros.append(&mut incoming.macros);
+                                    let _ = self.macros.save();
+                                    self.status = Some(path.display().to_string());
+                                }
+                                Err(error) => self.status = Some(error.to_string()),
+                            }
+                        }
+                    });
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let running = self.macro_daemon.is_some();
+                let label = if running { t.macro_stop } else { t.macro_run };
+                let fill = if running { theme::CARD_HI } else { theme::ACCENT };
+                let color = if running {
+                    theme::TEXT
+                } else {
+                    theme::ON_ACCENT
+                };
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(label).size(12.0).strong().color(color))
+                            .min_size(Vec2::new(184.0, 30.0))
+                            .corner_radius(8)
+                            .fill(fill),
+                    )
+                    .clicked()
+                {
+                    self.toggle_daemon();
+                }
+                ui.add_space(10.0);
+                let recording = self.recording.is_some();
+                let record_label = if recording {
+                    t.macro_record_stop
+                } else {
+                    t.macro_record
+                };
+                let record_fill = if recording {
+                    theme::ERROR
+                } else {
+                    theme::CARD_HI
+                };
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(record_label).size(12.0).strong())
+                            .min_size(Vec2::new(120.0, 30.0))
+                            .corner_radius(8)
+                            .fill(record_fill),
+                    )
+                    .clicked()
+                {
+                    self.toggle_record();
+                }
+                if let Some(error) = self.macro_daemon_error.as_deref() {
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(error).size(12.0).color(theme::MUTED));
+                }
+                let notice = self
+                    .macro_daemon_notice
+                    .lock()
+                    .ok()
+                    .and_then(|slot| slot.clone());
+                if let Some(text) = notice {
+                    ui.add_space(10.0);
+                    let text = crate::i18n::error_text(self.lang, &text);
+                    ui.label(RichText::new(text).size(12.0).color(theme::MUTED));
+                }
+            });
+        });
+    }
+
+    fn toggle_record(&mut self) {
+        if let Some(flag) = self.recording.take() {
+            flag.store(true, Ordering::Relaxed);
+            return;
+        }
+        if let Ok(mut buffer) = self.record_steps.lock() {
+            buffer.clear();
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&stop);
+        let buffer = Arc::clone(&self.record_steps);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(asr1_host::record::record(
+                signal,
+                buffer,
+                std::time::Duration::from_secs(60),
+            ));
+        });
+        self.recording = Some(stop);
+        self.record_rx = Some(rx);
+    }
+
+    fn poll_record(&mut self) {
+        let Some(rx) = self.record_rx.as_ref() else {
+            return;
+        };
+        let Ok(result) = rx.try_recv() else {
+            return;
+        };
+        self.record_rx = None;
+        self.recording = None;
+        match result {
+            Ok(()) => {
+                let captured = self
+                    .record_steps
+                    .lock()
+                    .map(|buffer| buffer.clone())
+                    .unwrap_or_default();
+                if captured.is_empty() {
+                    return;
+                }
+                let Some(entry) = self.macros.macros.get_mut(self.macro_sel) else {
+                    return;
+                };
+                entry.steps.extend(captured);
+                let _ = self.macros.save();
+            }
+            Err(error) => self.macro_daemon_error = Some(error),
+        }
+    }
+
+    fn toggle_daemon(&mut self) {
+        if let Some(flag) = self.macro_daemon.take() {
+            flag.store(true, Ordering::Relaxed);
+            self.macro_daemon_error = None;
+            return;
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&flag);
+        let notice = Arc::clone(&self.macro_daemon_notice);
+        if let Ok(mut slot) = notice.lock() {
+            *slot = None;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(asr1_host::daemon::run_reporting(signal, notice));
+        });
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        if let Ok(result) = rx.try_recv() {
+            self.macro_daemon_error = result.err();
+            return;
+        }
+        self.macro_daemon = Some(flag);
+    }
+
+    fn profiles_tab(&mut self, ui: &mut egui::Ui) {
+        let t = table(self.lang);
+        let names: Vec<String> = self
+            .profiles
+            .profiles
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        let count = names.len();
+        if count > 0 && self.profile_sel >= count {
+            self.profile_sel = count - 1;
+        }
+        widgets::card(ui, t.profiles_title, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(236.0);
+                    egui::ScrollArea::vertical()
+                        .id_salt("profile_list")
+                        .max_height(300.0)
+                        .show(ui, |ui| {
+                            if names.is_empty() {
+                                ui.label(
+                                    RichText::new(t.profile_empty).size(12.0).color(theme::MUTED),
+                                );
+                            }
+                            for (index, name) in names.iter().enumerate() {
+                                let selected = index == self.profile_sel;
+                                let mark = if self.profiles.active == Some(index) {
+                                    format!(" ● {name}")
+                                } else {
+                                    format!("   {name}")
+                                };
+                                if ui
+                                    .selectable_label(selected, RichText::new(mark).size(12.0))
+                                    .clicked()
+                                {
+                                    self.profile_sel = index;
+                                }
+                            }
+                        });
+                });
+                ui.add_space(18.0);
+                let (line, _) = ui.allocate_exact_size(Vec2::new(1.0, 300.0), Sense::hover());
+                ui.painter().rect_filled(line, 0, theme::BORDER);
+                ui.add_space(18.0);
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        widgets::row_label(ui, t.profile_name, 140.0);
+                        ui.add_sized(
+                            [270.0, 24.0],
+                            egui::TextEdit::singleline(&mut self.profile_name).char_limit(30),
+                        );
+                    });
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(t.profile_save)
+                                        .size(12.0)
+                                        .strong()
+                                        .color(theme::ON_ACCENT),
+                                )
+                                .min_size(Vec2::new(190.0, 30.0))
+                                .corner_radius(8)
+                                .fill(theme::ACCENT),
+                            )
+                            .clicked()
+                        {
+                            let label = if self.profile_name.trim().is_empty() {
+                                format!("Profile {}", count + 1)
+                            } else {
+                                self.profile_name.trim().to_string()
+                            };
+                            match self.dev.as_ref() {
+                                Some(device) => match asr1_host::profiles::snapshot(device, &label) {
+                                    Ok(profile) => {
+                                        self.profiles.insert(profile);
+                                        self.profile_sel = self.profiles.profiles.len() - 1;
+                                        self.profiles.active = Some(self.profile_sel);
+                                        let _ = self.profiles.save();
+                                        self.profile_name.clear();
+                                        self.status = Some(label);
+                                    }
+                                    Err(error) => self.status = Some(error),
+                                },
+                                None => self.status = Some(t.no_device.to_string()),
+                            }
+                        }
+                        if ui
+                            .add_enabled(
+                                count > 0,
+                                egui::Button::new(RichText::new(t.profile_apply).size(12.0))
+                                    .min_size(Vec2::new(130.0, 30.0))
+                                    .corner_radius(8)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            let profile = self.profiles.profiles[self.profile_sel].clone();
+                            match self.dev.as_ref() {
+                                Some(device) => match asr1_host::profiles::apply(device, &profile) {
+                                    Ok(()) => {
+                                        self.profiles.active = Some(self.profile_sel);
+                                        let _ = self.profiles.save();
+                                        self.reload();
+                                    }
+                                    Err(error) => self.status = Some(error),
+                                },
+                                None => self.status = Some(t.no_device.to_string()),
+                            }
+                        }
+                        if ui
+                            .add_enabled(
+                                count > 0,
+                                egui::Button::new(RichText::new(t.profile_delete).size(12.0))
+                                    .min_size(Vec2::new(110.0, 30.0))
+                                    .corner_radius(8)
+                                    .fill(theme::CARD_HI),
+                            )
+                            .clicked()
+                        {
+                            self.profiles.remove(self.profile_sel);
+                            self.profile_sel = self.profile_sel.saturating_sub(1);
+                            let _ = self.profiles.save();
+                        }
+                    });
+                });
+            });
+            ui.add_space(10.0);
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    widgets::row_label(ui, t.macro_file, 140.0);
+                    ui.add_sized(
+                        [360.0, 24.0],
+                        egui::TextEdit::singleline(&mut self.profile_path),
+                    );
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(t.profile_export).size(12.0))
+                                .min_size(Vec2::new(100.0, 26.0))
+                                .corner_radius(7)
+                                .fill(theme::CARD_HI),
+                        )
+                        .clicked()
+                    {
+                        let path = std::path::PathBuf::from(self.profile_path.clone());
+                        match self.profiles.export(&path) {
+                            Ok(()) => self.status = Some(path.display().to_string()),
+                            Err(error) => self.status = Some(error.to_string()),
+                        }
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(t.profile_import).size(12.0))
+                                .min_size(Vec2::new(100.0, 26.0))
+                                .corner_radius(7)
+                                .fill(theme::CARD_HI),
+                        )
+                        .clicked()
+                    {
+                        let path = std::path::PathBuf::from(self.profile_path.clone());
+                        match ProfileSet::import(&path) {
+                            Ok(mut incoming) => {
+                                self.profiles.profiles.append(&mut incoming.profiles);
+                                let _ = self.profiles.save();
+                                self.status = Some(path.display().to_string());
+                            }
+                            Err(error) => self.status = Some(error.to_string()),
+                        }
                     }
                 });
         });
@@ -716,7 +1444,8 @@ impl App {
             ui.label(RichText::new(t.no_device_hint).color(theme::MUTED));
             ui.add_space(10.0);
             if let Some(err) = &self.error {
-                ui.label(RichText::new(err).size(12.0).color(theme::ERROR));
+                let text = crate::i18n::error_text(self.lang, err);
+                ui.label(RichText::new(text).size(12.0).color(theme::ERROR));
             }
             ui.add_space(12.0);
             if ui
@@ -743,6 +1472,8 @@ fn load_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> egui::TextureH
     ctx.load_texture(name, pixels, egui::TextureOptions::LINEAR)
 }
 
+const SLOTS: [usize; 9] = [0, 1, 2, 3, 4, 6, 7, 16, 17];
+
 fn slot_name(slot: usize, lang: Lang) -> String {
     let t = table(lang);
     let base = match slot {
@@ -768,6 +1499,10 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         theme::apply(ctx);
         self.poll_update(ctx);
+        self.poll_record();
+        if self.record_rx.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
         if self.update_busy {
             ctx.request_repaint_after(Duration::from_millis(400));
         }
@@ -789,13 +1524,15 @@ impl eframe::App for App {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(err) = &self.error {
-                        ui.label(RichText::new(err).size(12.0).color(theme::ERROR));
+                        let text = crate::i18n::error_text(self.lang, err);
+                        ui.label(RichText::new(text).size(12.0).color(theme::ERROR));
                     } else if let Some(status) = &self.status {
                         ui.label(RichText::new(status).size(12.0).color(theme::MUTED));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let t = table(self.lang);
-                        let enabled = self.dev.is_some() && self.tab != Tab::About;
+                        let enabled = self.dev.is_some()
+                            && !matches!(self.tab, Tab::About | Tab::Macros | Tab::Profiles);
                         let button = egui::Button::new(
                             RichText::new(t.apply)
                                 .strong()
@@ -827,7 +1564,7 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::same(18)),
             )
             .show(ctx, |ui| {
-                if self.dev.is_none() {
+                if self.dev.is_none() && self.tab != Tab::Macros {
                     self.offline(ui);
                     return;
                 }
@@ -836,6 +1573,8 @@ impl eframe::App for App {
                     Tab::Polling => self.polling_tab(ui),
                     Tab::Power => self.power_tab(ui),
                     Tab::Buttons => self.buttons_tab(ui),
+                    Tab::Macros => self.macros_tab(ui),
+                    Tab::Profiles => self.profiles_tab(ui),
                     Tab::About => self.about_tab(ui),
                 });
             });

@@ -17,7 +17,6 @@
 ## Contents
 
 - [About](#about)
-- [Screenshots](#screenshots)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -35,33 +34,9 @@
 
 The Attack Shark R1 ships with a Windows-only configurator. This project replaces it with a native Linux client that talks to the mouse directly over `hidraw`, with no Wine, no Electron and no web wrapper.
 
-The engine is split into four crates: a wire-format crate that builds and parses the vendor HID feature reports, a transport crate that owns the `hidraw` file and the read handshake, a CLI, and an `egui`/`eframe` desktop interface rendered with OpenGL on X11 and Wayland.
+The engine is split into six crates: a wire-format crate that builds and parses the vendor HID feature reports, a transport crate that owns the `hidraw` file and the read handshake, a CLI, and an `egui`/`eframe` desktop interface rendered with OpenGL on X11 and Wayland.
 
 Everything the client writes goes through the vendor configuration collection of the receiver. The mouse keeps its own onboard state; the client reads a block, changes the fields that were edited, and writes the block back unchanged everywhere else.
-
-## Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/dpi-1.0.0-en.png" alt="DPI settings" width="700">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/polling-1.0.0-en.png" alt="Polling rate" width="700">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/power-1.0.0-en.png" alt="Power management" width="700">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/buttons-1.0.0-en.png" alt="Button remapping" width="700">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/about-1.0.0-en.png" alt="About" width="700">
-</p>
-
-Russian interface: [DPI](docs/screenshots/dpi-1.0.0-ru.png) · [Polling](docs/screenshots/polling-1.0.0-ru.png) · [Power](docs/screenshots/power-1.0.0-ru.png) · [Buttons](docs/screenshots/buttons-1.0.0-ru.png) · [About](docs/screenshots/about-1.0.0-ru.png)
 
 ## Features
 
@@ -71,13 +46,15 @@ Russian interface: [DPI](docs/screenshots/dpi-1.0.0-ru.png) · [Polling](docs/sc
 | Angle snap, ripple control | ✅ Works | Sensor block `0x04` |
 | 125 / 250 / 500 / 1000 Hz | ✅ Works | Report `0x06` |
 | Deep sleep timer, key response time | ✅ Works | Report `0x05` |
-| Button map, 18 slots, 37 actions | ✅ Works | Report `0x08`, slot mirror handled |
+| Button map, nine physical buttons, 37 actions | ✅ Works | Report `0x08`, reserved slots passed through, slot mirror handled |
 | Battery level | ✅ Works | Notification report `03 10 40 01 08` |
 | English / Russian interface | ✅ Works | Switch in the header |
 | Self-update | ✅ Works | GitHub release, SHA-256 checked, AppImage replaced in place |
 | Lighting | — | No tab by design: the client never changes mode, brightness, speed or colour |
-| Profiles, macros | ❌ Not implemented | Report `0x09` is not decoded |
-| Motion Sync, lift-off height | ❌ Not implemented | No field identified in the vendor blocks |
+| Macros: steps, recording, playback, import and export | ✅ Works | Host side, steps stored in `macros.json`, played through `uinput` |
+| Button macro assignment | ✅ Works | Action `0x12` plus the macro index in the third byte of the slot |
+| Profiles: snapshot, apply, delete, import and export | ✅ Works | Snapshot of blocks `0x04`, `0x05`, `0x06`, `0x08` in `profiles.json` |
+| Motion Sync, lift-off height | — | Hidden by the vendor for this model (`visible="false"` in `ms_3_page.xml`) |
 | BLE | ❌ Not supported | GATT, not `hidraw` |
 
 ## Requirements
@@ -111,7 +88,7 @@ cargo build --release
 
 ### Device permissions
 
-The configuration collection is a separate HID interface, and it is root-only until the rule is installed.
+The configuration collection is a separate HID interface, and it is root-only until the rule is installed. The same rule grants the seated user access to the mouse event nodes and `/dev/uinput`, which macros need.
 
 ```bash
 sudo cp udev/99-attack-shark-r1-linux.rules /etc/udev/rules.d/
@@ -127,13 +104,17 @@ Replug the receiver or the cable afterwards. Check access with:
 
 ## Usage
 
-The window has five pages:
+The window has seven pages:
 
 - **DPI** — eight stages, each with a slider, an exact value, a colour and an on/off switch; the active stage is selected by the numbered chip; angle snap, ripple control and the DPI reset live in the sensor card.
 - **Polling** — 125, 250, 500 or 1000 Hz, applied on click.
 - **Power** — deep sleep timer, key response time and the battery card.
-- **Buttons** — 18 slots mapped to 37 actions, including media keys, DPI control and browser commands.
+- **Buttons** — nine physical buttons mapped to 37 actions, including macro, media keys, DPI control and browser commands.
+- **Macros** — a list of macros with their steps: key down and up, mouse button down and up, delays; steps can be reordered or removed, recorded from the keyboard, tested, exported and imported.
+- **Profiles** — a saved snapshot of the DPI, power, polling and button blocks with one-click apply, delete, export and import.
 - **About** — version, device identifiers and sensor specifications.
+
+Macros are host side, exactly like the Windows software: the mouse only stores the macro number on the button. Press `Enable macros` in the Macros page (or run `asr1 daemon`) and the client grabs the mouse, swallows the buttons that carry a macro and plays the steps through `uinput`. The grab is released when the window closes or the service stops, and `Esc` ends a recording.
 
 `Read` reloads every block from the mouse and drops unsaved edits. `Apply` writes the block of the current page only. The interface is available in English and Russian; the language switch is in the header.
 
@@ -149,6 +130,15 @@ asr1 power --sleep 5 --deep-sleep 15 --debounce 4
 asr1 save
 asr1 config
 asr1 apply
+asr1 daemon
+asr1 macro list
+asr1 macro add "burst"
+asr1 macro record 1 --seconds 10
+asr1 macro play 1
+asr1 macro export ~/macros.json
+asr1 profile save desktop
+asr1 profile apply 1
+asr1 profile export ~/profiles.json
 ```
 
 `asr1 update --check` asks GitHub for a newer release; `asr1 update` downloads it, verifies the SHA-256 from `SHA256SUMS` and replaces the running AppImage. The window does the same from the About page, then restarts itself.
@@ -189,7 +179,7 @@ Protocol notes, block layouts, checksums and live byte captures are in [docs/PRO
 ## FAQ
 
 **Does this replace the Windows application completely?**
-For DPI, polling, power, buttons and battery — yes. Profiles, macros, Motion Sync and lift-off height are not implemented.
+For DPI, polling, power, buttons, battery, macros and profiles — yes. Motion Sync and lift-off height do not exist on the R1: the vendor software hides both toggles for this model. Macro recording catches the keyboard while it runs; playback needs `/dev/uinput`, which the bundled udev rule opens to the seated user.
 
 **Does it change my lighting?**
 No. The lighting block is read and written back byte for byte. There is no lighting page and no lighting command.
@@ -221,15 +211,17 @@ cargo clippy --release --all-targets -- -D warnings
 ```
 crates/protocol   feature report layouts, DPI table, checksums, live-byte tests
 crates/device     hidraw transport, ioctl, collection discovery
+crates/host       macros, profiles, evdev capture, uinput playback, button service
 crates/cli        asr1
 crates/gui        attack-shark-r1-linux, egui + eframe (glow), X11 and Wayland
+crates/update     GitHub release check, SHA-256 verification, AppImage replacement
 ```
 
 The AppImage is produced by `scripts/build-appimage.sh` and lands in `dist/`. The udev rule, the desktop entry and the icon are bundled inside.
 
 ## Contributing
 
-Issues with a device dump are the most useful thing you can send: open the app, press `Read`, and attach the output of `asr1 status`. Report `0x09` captures are especially welcome — that is where macros live.
+Issues with a device dump are the most useful thing you can send: open the app, press `Read`, and attach the output of `asr1 status`. Captures of the reports listed in `docs/PROTOCOL.md` §10 are welcome as well.
 
 ## License
 

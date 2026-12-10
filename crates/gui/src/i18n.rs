@@ -15,6 +15,8 @@ pub struct Tr {
     pub tab_polling: &'static str,
     pub tab_power: &'static str,
     pub tab_buttons: &'static str,
+    pub tab_macros: &'static str,
+    pub tab_profiles: &'static str,
     pub tab_about: &'static str,
     pub dpi_title: &'static str,
     pub dpi_unit: &'static str,
@@ -53,6 +55,33 @@ pub struct Tr {
     pub update_downloading: &'static str,
     pub update_ready: &'static str,
     pub update_failed: &'static str,
+    pub macros_title: &'static str,
+    pub macro_list: &'static str,
+    pub macro_steps: &'static str,
+    pub macro_name: &'static str,
+    pub macro_add_down: &'static str,
+    pub macro_add_up: &'static str,
+    pub macro_add_delay: &'static str,
+    pub macro_play: &'static str,
+    pub macro_empty: &'static str,
+    pub macro_key: &'static str,
+    pub macro_delay: &'static str,
+    pub macro_mouse: &'static str,
+    pub macro_file: &'static str,
+    pub macro_export: &'static str,
+    pub macro_import: &'static str,
+    pub profile_export: &'static str,
+    pub profile_import: &'static str,
+    pub macro_record: &'static str,
+    pub macro_record_stop: &'static str,
+    pub macro_run: &'static str,
+    pub macro_stop: &'static str,
+    pub profiles_title: &'static str,
+    pub profile_save: &'static str,
+    pub profile_apply: &'static str,
+    pub profile_delete: &'static str,
+    pub profile_name: &'static str,
+    pub profile_empty: &'static str,
     pub specs_title: &'static str,
     pub spec_sensor: &'static str,
     pub spec_dpi: &'static str,
@@ -74,7 +103,7 @@ pub const RU: Tr = Tr {
     tab_dpi: "DPI",
     tab_polling: "Polling",
     tab_power: "Power",
-    tab_buttons: "Buttons",
+    tab_buttons: "Кнопки",
     tab_about: "About",
     dpi_title: "DPI Settings",
     dpi_unit: "DPI",
@@ -97,13 +126,42 @@ pub const RU: Tr = Tr {
     battery: "Заряд",
     low_battery: "Пора зарядить",
     refresh: "Обновить",
-    buttons_title: "Buttons",
+    buttons_title: "Кнопки",
     none: "Отключено",
     wired: "провод",
     wireless: "2.4 GHz",
     no_device: "Мышь не найдена",
     no_device_hint: "Подключите приёмник или кабель и переподключите мышь.",
     retry: "Искать снова",
+    tab_macros: "Макросы",
+    tab_profiles: "Профили",
+    macros_title: "Макросы",
+    macro_list: "Список",
+    macro_steps: "Шаги",
+    macro_name: "Название",
+    macro_add_down: "Клавиша вниз",
+    macro_add_up: "Клавиша вверх",
+    macro_add_delay: "Добавить паузу",
+    macro_play: "Проверить",
+    macro_empty: "Макросов пока нет",
+    macro_key: "Клавиша",
+    macro_delay: "Пауза",
+    macro_mouse: "Мышь",
+    macro_file: "Файл",
+    macro_export: "Экспорт",
+    macro_import: "Импорт",
+    profile_export: "Экспорт",
+    profile_import: "Импорт",
+    macro_record: "Запись",
+    macro_record_stop: "Стоп",
+    macro_run: "Включить макросы",
+    macro_stop: "Выключить макросы",
+    profiles_title: "Профили",
+    profile_save: "Сохранить текущий",
+    profile_apply: "Применить",
+    profile_delete: "Удалить",
+    profile_name: "Название профиля",
+    profile_empty: "Профилей пока нет",
     about_title: "About",
     about_body: "Нативная настройка Attack Shark R1 Linux.\nVID 1D57, PID FA60 (2.4 GHz) или FA61 (провод).\nЛицензия MIT.",
     updates_title: "Обновления",
@@ -164,6 +222,35 @@ pub const EN: Tr = Tr {
     no_device: "Mouse not found",
     no_device_hint: "Connect the receiver or the cable, then replug the mouse.",
     retry: "Search again",
+    tab_macros: "Macros",
+    tab_profiles: "Profiles",
+    macros_title: "Macros",
+    macro_list: "List",
+    macro_steps: "Steps",
+    macro_name: "Name",
+    macro_add_down: "Key down",
+    macro_add_up: "Key up",
+    macro_add_delay: "Add delay",
+    macro_play: "Test",
+    macro_empty: "No macros yet",
+    macro_key: "Key",
+    macro_delay: "Delay",
+    macro_mouse: "Mouse",
+    macro_file: "File",
+    macro_export: "Export",
+    macro_import: "Import",
+    profile_export: "Export",
+    profile_import: "Import",
+    macro_record: "Record",
+    macro_record_stop: "Stop",
+    macro_run: "Enable macros",
+    macro_stop: "Disable macros",
+    profiles_title: "Profiles",
+    profile_save: "Save current",
+    profile_apply: "Apply",
+    profile_delete: "Delete",
+    profile_name: "Profile name",
+    profile_empty: "No profiles yet",
     about_title: "About",
     about_body: "Native Attack Shark R1 Linux configurator.\nVID 1D57, PID FA60 (2.4 GHz) or FA61 (wired).\nMIT License.",
     updates_title: "Updates",
@@ -249,4 +336,27 @@ pub fn action_name(code: u8, lang: Lang) -> String {
         }
         None => format!("0x{code:02X}"),
     }
+}
+
+pub fn error_text(lang: Lang, raw: &str) -> String {
+    if !lang.ru() {
+        return raw.to_string();
+    }
+    let lower = raw.to_lowercase();
+    if lower.contains("did not answer") || lower.contains("handshake") {
+        return "Устройство не ответило".to_string();
+    }
+    if lower.contains("not found") {
+        return "Устройство не найдено".to_string();
+    }
+    if lower.contains("permission") || lower.contains("denied") {
+        return "Нет доступа к устройству".to_string();
+    }
+    if lower.contains("input is busy") {
+        return "Ввод занят другим приложением".to_string();
+    }
+    if lower.contains("busy") {
+        return "Устройство занято".to_string();
+    }
+    raw.to_string()
 }

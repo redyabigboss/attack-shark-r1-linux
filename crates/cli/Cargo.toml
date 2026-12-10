@@ -12,6 +12,7 @@ path = "src/main.rs"
 asr1-protocol = { path = "../protocol" }
 asr1-device = { path = "../device" }
 asr1-update = { path = "../update" }
+asr1-host = { path = "../host" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
