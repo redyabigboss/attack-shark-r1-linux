@@ -4,14 +4,14 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use std::time::Duration;
 
-use attackshark_device::Device;
-use attackshark_protocol::report::{DpiBlock, PowerBlock, Report};
-use attackshark_protocol::PollingRate;
+use asr1_device::Device;
+use asr1_protocol::report::{DpiBlock, PowerBlock, Report};
+use asr1_protocol::PollingRate;
 
 use crate::config::Config;
 
 #[derive(Parser)]
-#[command(name = "asr1", version, about = "Attack Shark R1 configurator")]
+#[command(name = "asr1", version, about = "Attack Shark R1 Linux configurator")]
 struct Cli {
     #[command(subcommand)]
     command: Command,

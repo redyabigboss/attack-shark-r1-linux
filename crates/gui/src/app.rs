@@ -1,8 +1,8 @@
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 
-use attackshark_device::Device;
-use attackshark_protocol::report::{Buttons, DpiBlock, PowerBlock, Report};
-use attackshark_protocol::PollingRate;
+use asr1_device::Device;
+use asr1_protocol::report::{Buttons, DpiBlock, PowerBlock, Report};
+use asr1_protocol::PollingRate;
 
 use crate::i18n::{action_name, table, Lang, ACTIONS};
 use crate::theme;
@@ -22,6 +22,8 @@ pub struct App {
     power: PowerBlock,
     polling: PollingRate,
     buttons: Buttons,
+    logo: egui::TextureHandle,
+    mark: egui::TextureHandle,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -34,7 +36,7 @@ enum Tab {
 }
 
 impl App {
-    pub fn new() -> Self {
+    pub fn new(ctx: &egui::Context) -> Self {
         let tab = match std::env::var("ASR1_TAB").unwrap_or_default().as_str() {
             "polling" => Tab::Polling,
             "power" => Tab::Power,
@@ -60,6 +62,16 @@ impl App {
             power: PowerBlock::default_r1(),
             polling: PollingRate::Hz1000,
             buttons: Buttons::default_r1(),
+            logo: load_texture(
+                ctx,
+                "logo",
+                include_bytes!("../../../packaging/logo.png"),
+            ),
+            mark: load_texture(
+                ctx,
+                "mark",
+                include_bytes!("../../../packaging/attack-shark-r1-linux.png"),
+            ),
         };
         app.connect();
         app
@@ -181,19 +193,14 @@ impl App {
     fn header(&mut self, ui: &mut egui::Ui) {
         let t = table(self.lang);
         ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(40.0, 40.0), Sense::hover());
-            ui.painter().rect_filled(rect, 11, theme::ACCENT);
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "R1",
-                egui::FontId::proportional(16.0),
-                theme::ON_ACCENT,
-            );
-            ui.add_space(6.0);
+            let size = self.logo.size_vec2();
+            let height = 30.0;
+            let width = height * size.x / size.y;
+            ui.add(egui::Image::new((self.logo.id(), Vec2::new(width, height))));
+            ui.add_space(10.0);
             ui.vertical(|ui| {
                 ui.add_space(1.0);
-                ui.label(RichText::new("Attack Shark R1").size(16.0).strong());
+                ui.label(RichText::new("Attack Shark R1 Linux").size(16.0).strong());
                 let sub = match (&self.path, self.wired) {
                     (Some(path), true) => format!("{path}   ·   {}", t.wired),
                     (Some(path), false) => format!("{path}   ·   {}", t.wireless),
@@ -278,7 +285,7 @@ impl App {
             ui.add_space(footer - 66.0);
             ui.separator();
             ui.add_space(6.0);
-            ui.label(RichText::new("v1.0.0").size(11.0).color(theme::MUTED));
+            ui.label(RichText::new("1.0.0").size(11.0).color(theme::MUTED));
         }
     }
 
@@ -536,8 +543,16 @@ impl App {
     fn about_tab(&mut self, ui: &mut egui::Ui) {
         let t = table(self.lang);
         widgets::card(ui, t.about_title, |ui| {
-            ui.label(RichText::new("Attack Shark R1  ·  1.0.0").strong());
-            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.add(egui::Image::new((self.mark.id(), Vec2::new(64.0, 64.0))));
+                ui.add_space(14.0);
+                ui.vertical(|ui| {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Attack Shark R1 Linux").size(17.0).strong());
+                    ui.label(RichText::new("1.0.0").size(12.0).color(theme::MUTED));
+                });
+            });
+            ui.add_space(14.0);
             ui.label(t.about_body);
         });
     }
@@ -564,6 +579,15 @@ impl App {
             }
         });
     }
+}
+
+fn load_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> egui::TextureHandle {
+    let image = image::load_from_memory(bytes)
+        .map(|image| image.to_rgba8())
+        .unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+    let size = [image.width() as usize, image.height() as usize];
+    let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+    ctx.load_texture(name, pixels, egui::TextureOptions::LINEAR)
 }
 
 fn slot_name(slot: usize, lang: Lang) -> String {

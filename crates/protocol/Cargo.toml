@@ -1,9 +1,9 @@
 [package]
-name = "attackshark-protocol"
+name = "asr1-protocol"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Wire format for the Attack Shark R1 vendor HID feature reports"
+description = "Wire format for the Attack Shark R1 Linux vendor HID feature reports"
 
 [dependencies]
 thiserror = "1"

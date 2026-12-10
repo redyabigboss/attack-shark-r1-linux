@@ -4,7 +4,7 @@ use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use attackshark_protocol::{report_len, Event, MODEL_ID_R1, PID_RECEIVER, PID_WIRED, VENDOR_ID};
+use asr1_protocol::{report_len, Event, MODEL_ID_R1, PID_RECEIVER, PID_WIRED, VENDOR_ID};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DeviceError {
@@ -23,7 +23,7 @@ pub enum DeviceError {
     #[error("io error: {0}")]
     Io(#[from] io::Error),
     #[error("protocol error: {0}")]
-    Protocol(#[from] attackshark_protocol::ReportError),
+    Protocol(#[from] asr1_protocol::ReportError),
 }
 
 fn ioc(nr: libc::c_ulong, size: usize) -> libc::c_ulong {
@@ -157,14 +157,14 @@ impl Device {
         } else {
             Duration::from_millis(500)
         };
-        let req = attackshark_protocol::ReadRequest::new(id, len as u8, flag);
+        let req = asr1_protocol::ReadRequest::new(id, len as u8, flag);
         let mut last = DeviceError::NoAnswer(id);
-        for attempt in 0..3 {
+        for attempt in 0..4 {
             if attempt > 0 {
-                std::thread::sleep(Duration::from_millis(120));
+                std::thread::sleep(Duration::from_millis(150));
             }
             self.set_feature(&req.to_bytes())?;
-            std::thread::sleep(pause);
+            std::thread::sleep(pause + Duration::from_millis(200 * attempt));
             let probe = match self.get_feature(0xA0, 8) {
                 Ok(probe) => probe,
                 Err(e) => {
@@ -231,7 +231,7 @@ impl Device {
         Ok(None)
     }
 
-    pub fn write_report(&self, report: &attackshark_protocol::Report) -> Result<(), DeviceError> {
+    pub fn write_report(&self, report: &asr1_protocol::Report) -> Result<(), DeviceError> {
         let bytes = report.to_vec()?;
         self.set_feature(&bytes)?;
         Ok(())

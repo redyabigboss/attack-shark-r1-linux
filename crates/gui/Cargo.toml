@@ -1,15 +1,16 @@
 [package]
-name = "attackshark-gui"
+name = "asr1-gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "attackshark-r1"
+name = "attack-shark-r1-linux"
 path = "src/main.rs"
 
 [dependencies]
-attackshark-protocol = { path = "../protocol" }
-attackshark-device = { path = "../device" }
+asr1-protocol = { path = "../protocol" }
+asr1-device = { path = "../device" }
 eframe = { version = "0.32", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui = "0.32"
+image = { version = "0.25", default-features = false, features = ["png"] }

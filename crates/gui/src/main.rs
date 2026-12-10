@@ -8,17 +8,31 @@ fn main() -> eframe::Result<()> {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1040.0, 760.0])
             .with_min_inner_size([900.0, 640.0])
-            .with_title("Attack Shark R1"),
+            .with_title("Attack Shark R1 Linux")
+            .with_icon(std::sync::Arc::new(window_icon())),
         ..Default::default()
     };
     eframe::run_native(
-        "attackshark-r1",
+        "attack-shark-r1-linux",
         options,
         Box::new(|cc| {
             install_fonts(&cc.egui_ctx);
-            Ok(Box::new(app::App::new()))
+            Ok(Box::new(app::App::new(&cc.egui_ctx)))
         }),
     )
+}
+
+fn window_icon() -> eframe::egui::IconData {
+    let image = image::load_from_memory(include_bytes!(
+        "../../../packaging/attack-shark-r1-linux.png"
+    ))
+    .map(|image| image.to_rgba8())
+    .unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+    eframe::egui::IconData {
+        rgba: image.as_raw().clone(),
+        width: image.width(),
+        height: image.height(),
+    }
 }
 
 fn install_fonts(ctx: &eframe::egui::Context) {

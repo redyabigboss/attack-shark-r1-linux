@@ -1,4 +1,6 @@
-# Attack Shark R1 — настройка мыши в Linux
+<p align="center"><img src="packaging/attack-shark-r1-linux.png" width="112" alt="Attack Shark R1 Linux"></p>
+
+# Attack Shark R1 Linux — настройка мыши
 
 Нативный клиент для мыши **Attack Shark R1** (приёмник 2.4 ГГц `1d57:fa60`, провод `1d57:fa61`).
 Заменяет вендорскую программу под Windows: DPI, герцовка, питание, карта кнопок, заряд.
@@ -12,7 +14,9 @@ Rust, hidraw, egui. Без Wine, без Electron, без веб-обёрток.
 |---|---|
 | ![Герцы](docs/screens/polling.png) | ![Питание](docs/screens/power.png) |
 
-![Кнопки](docs/screens/buttons.png)
+| Кнопки | О программе |
+|---|---|
+| ![Кнопки](docs/screens/buttons.png) | ![О программе](docs/screens/about.png) |
 
 ## Что делает
 
@@ -31,7 +35,7 @@ Rust, hidraw, egui. Без Wine, без Electron, без веб-обёрток.
 Правило для доступа к устройству без root:
 
 ```bash
-sudo cp udev/99-attackshark-r1.rules /etc/udev/rules.d/
+sudo cp udev/99-attack-shark-r1-linux.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
@@ -46,15 +50,15 @@ sudo udevadm trigger
 
 ```bash
 cargo build --release
-./target/release/attackshark-r1
+./target/release/attack-shark-r1-linux
 ./target/release/asr1 status
 ```
 
-Готовый AppImage: `dist/AttackSharkR1-x86_64.AppImage` (собирается `scripts/build-appimage.sh`).
+Готовый AppImage: `dist/AttackSharkR1Linux-x86_64.AppImage` (собирается `scripts/build-appimage.sh`).
 
 ```bash
-chmod +x AttackSharkR1-x86_64.AppImage
-./AttackSharkR1-x86_64.AppImage
+chmod +x AttackSharkR1Linux-x86_64.AppImage
+./AttackSharkR1Linux-x86_64.AppImage
 ```
 
 ## Консоль
@@ -81,7 +85,7 @@ cargo clippy --release --all-targets -- -D warnings
 crates/protocol   сборка и разбор пакетов, таблица DPI, контрольные суммы, тесты на живых байтах
 crates/device     hidraw, ioctl, поиск коллекции по дескриптору
 crates/cli        asr1
-crates/gui        attackshark-r1, egui + eframe (glow), X11 и Wayland
+crates/gui        attack-shark-r1-linux, egui + eframe (glow), X11 и Wayland
 ```
 
 ## Ограничения

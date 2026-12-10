@@ -152,48 +152,49 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
 
 [[package]]
-name = "atomic-waker"
-version = "1.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
-
-[[package]]
-name = "attackshark-device"
+name = "asr1-cli"
 version = "1.0.0"
 dependencies = [
- "attackshark-protocol",
+ "anyhow",
+ "asr1-device",
+ "asr1-protocol",
+ "clap",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "asr1-device"
+version = "1.0.0"
+dependencies = [
+ "asr1-protocol",
  "libc",
  "thiserror 1.0.69",
 ]
 
 [[package]]
-name = "attackshark-gui"
+name = "asr1-gui"
 version = "1.0.0"
 dependencies = [
- "attackshark-device",
- "attackshark-protocol",
+ "asr1-device",
+ "asr1-protocol",
  "eframe",
  "egui",
+ "image",
 ]
 
 [[package]]
-name = "attackshark-protocol"
+name = "asr1-protocol"
 version = "1.0.0"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
-name = "attackshark-r1"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "attackshark-device",
- "attackshark-protocol",
- "clap",
- "serde",
- "serde_json",
-]
+name = "atomic-waker"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "autocfg"

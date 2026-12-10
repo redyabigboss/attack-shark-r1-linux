@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use attackshark_protocol::report::{DpiBlock, PowerBlock};
-use attackshark_protocol::PollingRate;
+use asr1_protocol::report::{DpiBlock, PowerBlock};
+use asr1_protocol::PollingRate;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -102,7 +102,7 @@ impl Config {
 pub fn config_path() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let candidate = dir.join("attackshark-r1.json");
+            let candidate = dir.join("attack-shark-r1-linux.json");
             if dir.join("portable").exists() || candidate.exists() {
                 return candidate;
             }
@@ -112,7 +112,7 @@ pub fn config_path() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("attackshark-r1").join("config.json")
+    base.join("attack-shark-r1-linux").join("config.json")
 }
 
 pub fn load() -> Result<Option<Config>> {
