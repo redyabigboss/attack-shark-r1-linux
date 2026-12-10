@@ -60,15 +60,33 @@ Everything the client writes goes through the vendor configuration collection of
 
 ## Screenshots
 
-| DPI | Polling |
-| --- | --- |
-| ![DPI](docs/screenshots/dpi.png) | ![Polling](docs/screenshots/polling.png) |
-| **Power** | **Buttons** |
-| ![Power](docs/screenshots/power.png) | ![Buttons](docs/screenshots/buttons.png) |
-| **Macros** | **Profiles** |
-| ![Macros](docs/screenshots/macros.png) | ![Profiles](docs/screenshots/profiles.png) |
-| **About** | |
-| ![About](docs/screenshots/about.png) | |
+<p align="center">
+  <img src="docs/screenshots/dpi-1.0.0.png" alt="DPI page" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/polling-1.0.0.png" alt="Polling page" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/power-1.0.0.png" alt="Power page" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/buttons-1.0.0.png" alt="Buttons page" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/macros-1.0.0.png" alt="Macros page" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/profiles-1.0.0.png" alt="Profiles page" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/about-1.0.0.png" alt="About page" width="420">
+</p>
 
 ## Requirements
 

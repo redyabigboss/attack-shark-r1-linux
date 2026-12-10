@@ -153,7 +153,7 @@ checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
 
 [[package]]
 name = "asr1-cli"
-version = "1.0.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "asr1-device",
@@ -167,7 +167,7 @@ dependencies = [
 
 [[package]]
 name = "asr1-device"
-version = "1.0.1"
+version = "1.0.0"
 dependencies = [
  "asr1-protocol",
  "libc",
@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "asr1-gui"
-version = "1.0.1"
+version = "1.0.0"
 dependencies = [
  "asr1-device",
  "asr1-host",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "asr1-host"
-version = "1.0.1"
+version = "1.0.0"
 dependencies = [
  "asr1-device",
  "asr1-protocol",
@@ -201,14 +201,14 @@ dependencies = [
 
 [[package]]
 name = "asr1-protocol"
-version = "1.0.1"
+version = "1.0.0"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "asr1-update"
-version = "1.0.1"
+version = "1.0.0"
 
 [[package]]
 name = "atomic-waker"

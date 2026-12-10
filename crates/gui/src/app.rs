@@ -14,6 +14,8 @@ use asr1_host::macros::{MacroSet, Step};
 use asr1_host::profiles::ProfileSet;
 
 use crate::i18n::{action_name, ACTIONS, T};
+
+const REPO_URL: &str = "https://github.com/redyabigboss/attack-shark-r1-linux";
 use crate::theme;
 use crate::widgets;
 
@@ -1337,18 +1339,37 @@ impl App {
         let t = &T;
         widgets::card(ui, t.about_title, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::Image::new((self.mark.id(), Vec2::new(64.0, 64.0))));
-                ui.add_space(14.0);
+                ui.add(egui::Image::new((self.mark.id(), Vec2::new(56.0, 56.0))));
+                ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ui.add_space(6.0);
                     ui.label(RichText::new("Attack Shark R1 Linux").size(17.0).strong());
                     ui.label(RichText::new(env!("CARGO_PKG_VERSION")).size(12.0).color(theme::MUTED));
                 });
             });
-            ui.add_space(14.0);
+            ui.add_space(8.0);
             ui.label(t.about_body);
         });
-        ui.add_space(12.0);
+        ui.add_space(8.0);
+        widgets::card(ui, t.project_title, |ui| {
+            ui.horizontal(|ui| {
+                let button = egui::Button::new(
+                    RichText::new(t.project_open)
+                        .size(12.0)
+                        .strong()
+                        .color(theme::TEXT),
+                )
+                .min_size(Vec2::new(180.0, 30.0))
+                .corner_radius(8)
+                .fill(theme::CARD_HI);
+                if ui.add(button).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(REPO_URL));
+                }
+                ui.add_space(10.0);
+                ui.hyperlink_to(RichText::new(REPO_URL).size(12.0), REPO_URL);
+            });
+        });
+        ui.add_space(8.0);
         widgets::card(ui, t.updates_title, |ui| {
             ui.horizontal(|ui| {
                 let action = if self.update_release.is_some() {
@@ -1387,7 +1408,7 @@ impl App {
                 }
             });
         });
-        ui.add_space(12.0);
+        ui.add_space(8.0);
         widgets::card(ui, t.specs_title, |ui| {
             let rows = [
                 (t.spec_sensor, "PAW3311".to_string()),
