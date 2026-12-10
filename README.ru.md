@@ -18,6 +18,7 @@
 
 - [О проекте](#о-проекте)
 - [Функции](#функции)
+- [Скриншоты](#скриншоты)
 - [Требования](#требования)
 - [Установка](#установка)
 - [Работа в интерфейсе](#работа-в-интерфейсе)
@@ -56,6 +57,18 @@ Attack Shark R1 поставляется с программой только п
 | Профили: снимок, применение, удаление, импорт и экспорт | ✅ Работает | Снимок блоков `0x04`, `0x05`, `0x06`, `0x08` в `profiles.json` |
 | Motion Sync, высота поднятия | — | Вендор скрыл их для этой модели (`visible="false"` в `ms_3_page.xml`) |
 | BLE | ❌ Не поддерживается | Это GATT, а не `hidraw` |
+
+## Скриншоты
+
+| DPI | Polling |
+| --- | --- |
+| ![DPI](docs/screenshots/dpi.png) | ![Polling](docs/screenshots/polling.png) |
+| **Power** | **Кнопки** |
+| ![Power](docs/screenshots/power.png) | ![Buttons](docs/screenshots/buttons.png) |
+| **Макросы** | **Профили** |
+| ![Macros](docs/screenshots/macros.png) | ![Profiles](docs/screenshots/profiles.png) |
+| **About** | |
+| ![About](docs/screenshots/about.png) | |
 
 ## Требования
 

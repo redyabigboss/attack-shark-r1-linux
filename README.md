@@ -18,6 +18,7 @@
 
 - [About](#about)
 - [Features](#features)
+- [Screenshots](#screenshots)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -56,6 +57,18 @@ Everything the client writes goes through the vendor configuration collection of
 | Profiles: snapshot, apply, delete, import and export | ✅ Works | Snapshot of blocks `0x04`, `0x05`, `0x06`, `0x08` in `profiles.json` |
 | Motion Sync, lift-off height | — | Hidden by the vendor for this model (`visible="false"` in `ms_3_page.xml`) |
 | BLE | ❌ Not supported | GATT, not `hidraw` |
+
+## Screenshots
+
+| DPI | Polling |
+| --- | --- |
+| ![DPI](docs/screenshots/dpi.png) | ![Polling](docs/screenshots/polling.png) |
+| **Power** | **Buttons** |
+| ![Power](docs/screenshots/power.png) | ![Buttons](docs/screenshots/buttons.png) |
+| **Macros** | **Profiles** |
+| ![Macros](docs/screenshots/macros.png) | ![Profiles](docs/screenshots/profiles.png) |
+| **About** | |
+| ![About](docs/screenshots/about.png) | |
 
 ## Requirements
 
