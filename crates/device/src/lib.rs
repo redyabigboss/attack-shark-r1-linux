@@ -24,6 +24,35 @@ pub enum DeviceError {
     Io(#[from] io::Error),
     #[error("protocol error: {0}")]
     Protocol(#[from] asr1_protocol::ReportError),
+    #[error("report {id:#04x} did not stick: wrote {expected}, device holds {got}")]
+    Verify {
+        id: u8,
+        expected: String,
+        got: String,
+    },
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn matches_written(id: u8, written: &[u8], readback: &[u8]) -> bool {
+    if written.len() != readback.len() {
+        return false;
+    }
+    if id != 0x08 {
+        return written == readback;
+    }
+    if written[..51] != readback[..51] {
+        return false;
+    }
+    let left = [written[51], written[52], written[53], written[54], written[55], written[56]];
+    let right = [readback[51], readback[52], readback[53], readback[54], readback[55], readback[56]];
+    (left == right) || (left[..3] == right[3..] && left[3..] == right[..3])
 }
 
 fn ioc(nr: libc::c_ulong, size: usize) -> libc::c_ulong {
@@ -144,27 +173,26 @@ impl Device {
         Ok(buf)
     }
 
-    pub fn set_feature(&self, buf: &[u8]) -> Result<(), DeviceError> {
+    fn set_feature(&self, buf: &[u8]) -> Result<(), DeviceError> {
         let mut owned = buf.to_vec();
         ioctl_sfeature(self.file.as_raw_fd(), &mut owned)?;
         Ok(())
     }
 
-    pub fn read_block(&self, id: u8, flag: u8) -> Result<Vec<u8>, DeviceError> {
-        let len = report_len(id).ok_or(DeviceError::NoAnswer(id))?;
+    pub fn read_raw_block(&self, id: u8, len: usize, flag: u8) -> Result<Vec<u8>, DeviceError> {
         let pause = if self.wired {
-            Duration::from_millis(100)
+            Duration::from_millis(150)
         } else {
-            Duration::from_millis(500)
+            Duration::from_millis(550)
         };
-        let req = asr1_protocol::ReadRequest::new(id, len as u8, flag);
+        let request = asr1_protocol::report::ReadRequest::new(id, len as u8, flag).to_bytes();
         let mut last = DeviceError::NoAnswer(id);
         for attempt in 0..4 {
             if attempt > 0 {
                 std::thread::sleep(Duration::from_millis(150));
             }
-            self.set_feature(&req.to_bytes())?;
-            std::thread::sleep(pause + Duration::from_millis(200 * attempt));
+            self.set_feature(&request)?;
+            std::thread::sleep(pause + Duration::from_millis(150 * attempt));
             let probe = match self.get_feature(0xA0, 8) {
                 Ok(probe) => probe,
                 Err(e) => {
@@ -188,6 +216,11 @@ impl Device {
             return Ok(buf);
         }
         Err(last)
+    }
+
+    pub fn read_block(&self, id: u8, flag: u8) -> Result<Vec<u8>, DeviceError> {
+        let len = report_len(id).ok_or(DeviceError::NoAnswer(id))?;
+        self.read_raw_block(id, len, flag)
     }
 
     pub fn wait_event(&self, timeout: Duration) -> Result<Option<Event>, DeviceError> {
@@ -233,7 +266,71 @@ impl Device {
 
     pub fn write_report(&self, report: &asr1_protocol::Report) -> Result<(), DeviceError> {
         let bytes = report.to_vec()?;
+        let id = report.id();
         self.set_feature(&bytes)?;
-        Ok(())
+        std::thread::sleep(if self.wired {
+            Duration::from_millis(150)
+        } else {
+            Duration::from_millis(600)
+        });
+        let mut last = DeviceError::NoAnswer(id);
+        for _ in 0..3 {
+            let readback = match self.read_block(id, 1) {
+                Ok(readback) => readback,
+                Err(e) => {
+                    last = e;
+                    continue;
+                }
+            };
+            if matches_written(id, &bytes, &readback) {
+                return Ok(());
+            }
+            last = DeviceError::Verify {
+                id,
+                expected: hex(&bytes),
+                got: hex(&readback),
+            };
+        }
+        Err(last)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches_written;
+    use asr1_protocol::Buttons;
+
+    fn mirror_swapped(bytes: &[u8]) -> Vec<u8> {
+        let mut out = bytes.to_vec();
+        out[51..54].copy_from_slice(&bytes[54..57]);
+        out[54..57].copy_from_slice(&bytes[51..54]);
+        out
+    }
+
+    #[test]
+    fn exact_match_holds_for_plain_blocks() {
+        let bytes = [0x06u8, 0x09, 0x01, 0x01, 0xfe, 0, 0, 0, 0];
+        assert!(matches_written(0x06, &bytes, &bytes));
+        let mut other = bytes;
+        other[3] = 0x02;
+        assert!(!matches_written(0x06, &bytes, &other));
+    }
+
+    #[test]
+    fn button_block_tolerates_the_slot_mirror() {
+        let bytes = Buttons::default_r1().to_bytes();
+        assert!(matches_written(0x08, &bytes, &bytes));
+        assert!(matches_written(0x08, &bytes, &mirror_swapped(&bytes)));
+        let mut broken = bytes;
+        broken[3] = 0x01;
+        assert!(!matches_written(0x08, &bytes, &broken));
+        assert!(!matches_written(0x08, &bytes, &bytes[..58]));
+    }
+
+    #[test]
+    fn button_block_rejects_a_zeroed_map() {
+        let bytes = Buttons::default_r1().to_bytes();
+        let empty = vec![0u8; bytes.len()];
+        assert!(!matches_written(0x08, &bytes, &empty));
     }
 }

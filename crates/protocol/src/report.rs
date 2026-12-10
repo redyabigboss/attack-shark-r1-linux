@@ -529,6 +529,41 @@ mod tests {
         );
     }
 
+    #[test]
+    fn out_of_range_debounce_is_refused() {
+        let mut block = PowerBlock::from_bytes(&LIVE_POWER).unwrap();
+        block.debounce_ms = 203;
+        assert_eq!(
+            block.to_bytes().unwrap_err(),
+            ReportError::Range("debounce", 2, 25)
+        );
+        block.debounce_ms = 25;
+        assert!(block.to_bytes().is_ok());
+    }
+
+    #[test]
+    fn out_of_range_power_fields_are_refused() {
+        let base = PowerBlock::from_bytes(&LIVE_POWER).unwrap();
+        let mut sleep = base.clone();
+        sleep.sleep_min = 174;
+        assert_eq!(
+            sleep.to_bytes().unwrap_err(),
+            ReportError::Range("sleep time", 1, 60)
+        );
+        let mut speed = base.clone();
+        speed.speed = 9;
+        assert_eq!(
+            speed.to_bytes().unwrap_err(),
+            ReportError::Range("speed", 4, 8)
+        );
+        let mut deep = base;
+        deep.deep_sleep_min = 0;
+        assert_eq!(
+            deep.to_bytes().unwrap_err(),
+            ReportError::Range("deep sleep", 1, 60)
+        );
+    }
+
     const LIVE_BUTTONS: [u8; 59] = [
         0x08, 0x3B, 0x01, 0x02, 0x00, 0x00, 0x03, 0x00, 0x00, 0x04, 0x00, 0x00, 0x0D, 0x00, 0x00,
         0x3C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00,

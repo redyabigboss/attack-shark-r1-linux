@@ -230,18 +230,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn read_any(dev: &Device, id: u8, len: usize) -> Result<Vec<u8>> {
-    let request = asr1_protocol::report::ReadRequest::new(id, len as u8, 1).to_bytes();
-    dev.set_feature(&request)?;
-    std::thread::sleep(Duration::from_millis(if dev.is_wired() { 150 } else { 550 }));
-    let probe = dev.get_feature(0xA0, 8)?;
-    if probe.get(1) != Some(&1) {
-        bail!("no handshake ({})", hex(&probe));
-    }
-    let block = dev.get_feature(id, len)?;
-    if block.first() != Some(&id) {
-        bail!("unexpected id ({})", hex(&block));
-    }
-    Ok(block)
+    Ok(dev.read_raw_block(id, len, 1)?)
 }
 
 fn open() -> Result<Device> {
