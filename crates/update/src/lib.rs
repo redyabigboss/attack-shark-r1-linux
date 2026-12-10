@@ -256,12 +256,7 @@ pub fn target() -> Result<PathBuf> {
             return Ok(path);
         }
     }
-    let exe = std::env::current_exe()?;
-    let text = exe.to_string_lossy().into_owned();
-    match text.strip_suffix(" (deleted)") {
-        Some(stripped) => Ok(PathBuf::from(stripped)),
-        None => Ok(exe),
-    }
+    fail("self-update is available only for the AppImage build")
 }
 
 pub fn disabled() -> bool {

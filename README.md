@@ -74,6 +74,7 @@ Russian interface: [DPI](docs/screenshots/dpi-1.0.0-ru.png) · [Polling](docs/sc
 | Button map, 18 slots, 37 actions | ✅ Works | Report `0x08`, slot mirror handled |
 | Battery level | ✅ Works | Notification report `03 10 40 01 08` |
 | English / Russian interface | ✅ Works | Switch in the header |
+| Self-update | ✅ Works | GitHub release, SHA-256 checked, AppImage replaced in place |
 | Lighting | — | No tab by design: the client never changes mode, brightness, speed or colour |
 | Profiles, macros | ❌ Not implemented | Report `0x09` is not decoded |
 | Motion Sync, lift-off height | ❌ Not implemented | No field identified in the vendor blocks |
@@ -150,6 +151,8 @@ asr1 config
 asr1 apply
 ```
 
+`asr1 update --check` asks GitHub for a newer release; `asr1 update` downloads it, verifies the SHA-256 from `SHA256SUMS` and replaces the running AppImage. The window does the same from the About page, then restarts itself.
+
 `save` stores the current values next to the binary, falling back to `~/.config/attack-shark-r1-linux/config.json`. `apply` writes the stored profile and keeps the lighting fields of the mouse untouched.
 
 ## How it works
@@ -181,6 +184,7 @@ Protocol notes, block layouts, checksums and live byte captures are in [docs/PRO
 | Values reset after replug | The mouse was not asked to store them | Press `Apply` and leave the mouse idle for a second |
 | Battery stays empty | Link is idle | Move the mouse; the value arrives with a notification |
 | Window does not appear on Wayland | Missing `/dev/dri` access or software GL | Run with `LIBGL_ALWAYS_SOFTWARE=1` |
+| Update says the directory is not writable | AppImage lives in `/opt` or `/usr` | Move it to `$HOME/Applications` and start it from there |
 
 ## FAQ
 
@@ -198,6 +202,9 @@ The vendor model XML defines the range as 2–25. The hardware accepts any value
 
 **Will it work with the R1 SE, X11 or any other model?**
 No. Only the R1 (`MS_3`) is implemented, and detection is by the vendor collection descriptor.
+
+**Does the application update itself?**
+Yes, when it runs as an AppImage. It asks the GitHub releases API, compares versions, downloads the asset next to the current file, verifies `SHA256SUMS`, replaces the file and restarts. Set `ASR1_NO_SELF_UPDATE=1` to disable it.
 
 **Why hidraw and not libusb?**
 The kernel already owns the device. `hidraw` keeps the mouse working as a mouse while the configurator is open.
