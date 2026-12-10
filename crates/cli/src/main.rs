@@ -46,6 +46,10 @@ enum Command {
     Save,
     Apply,
     Config,
+    Update {
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 fn parse_color(text: &str) -> Result<[u8; 3]> {
@@ -207,6 +211,18 @@ fn main() -> Result<()> {
             dev.write_report(&Report::Polling(rate))?;
             println!("config applied");
         }
+        Command::Update { check } => match asr1_update::check()? {
+            Some(release) => {
+                println!("current {}", asr1_update::VERSION);
+                println!("latest  {}", release.version);
+                if !check {
+                    let staged = asr1_update::stage(&release)?;
+                    let path = asr1_update::replace(&staged)?;
+                    println!("updated {}", path.display());
+                }
+            }
+            None => println!("up to date ({})", asr1_update::VERSION),
+        },
     }
     Ok(())
 }

@@ -5,6 +5,7 @@ members = [
     "crates/device",
     "crates/cli",
     "crates/gui",
+    "crates/update",
 ]
 
 [workspace.package]

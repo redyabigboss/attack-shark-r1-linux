@@ -55,4 +55,5 @@ APPRUN
 chmod +x "$appdir/AppRun"
 
 ARCH=x86_64 "$tools/appimagetool" --no-appstream "$appdir" "$out/AttackSharkR1Linux-x86_64.AppImage"
+(cd "$out" && sha256sum AttackSharkR1Linux-x86_64.AppImage > SHA256SUMS)
 echo "built: $out/AttackSharkR1Linux-x86_64.AppImage"

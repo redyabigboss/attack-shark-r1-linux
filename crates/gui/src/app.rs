@@ -1,3 +1,6 @@
+use std::sync::mpsc::{Receiver, Sender};
+use std::time::Duration;
+
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 
 use asr1_device::Device;
@@ -24,6 +27,16 @@ pub struct App {
     buttons: Buttons,
     logo: egui::TextureHandle,
     mark: egui::TextureHandle,
+    update_tx: Sender<UpdateMsg>,
+    update_rx: Receiver<UpdateMsg>,
+    update_release: Option<asr1_update::Release>,
+    update_status: Option<String>,
+    update_busy: bool,
+}
+
+enum UpdateMsg {
+    Checked(Result<Option<asr1_update::Release>, String>),
+    Installed(Result<std::path::PathBuf, String>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,8 +61,14 @@ impl App {
             "en" => Lang::En,
             _ => Lang::Ru,
         };
+        let (update_tx, update_rx) = std::sync::mpsc::channel();
         let mut app = Self {
             lang,
+            update_tx,
+            update_rx,
+            update_release: None,
+            update_status: None,
+            update_busy: false,
             tab,
             dev: None,
             error: None,
@@ -74,7 +93,72 @@ impl App {
             ),
         };
         app.connect();
+        app.spawn_check();
         app
+    }
+
+    fn spawn_check(&mut self) {
+        if self.update_busy {
+            return;
+        }
+        self.update_busy = true;
+        let tx = self.update_tx.clone();
+        std::thread::spawn(move || {
+            let result = asr1_update::check().map_err(|error| error.to_string());
+            let _ = tx.send(UpdateMsg::Checked(result));
+        });
+    }
+
+    fn spawn_install(&mut self) {
+        let Some(release) = self.update_release.clone() else {
+            return;
+        };
+        if self.update_busy {
+            return;
+        }
+        self.update_busy = true;
+        self.update_status = Some(table(self.lang).update_downloading.to_string());
+        let tx = self.update_tx.clone();
+        std::thread::spawn(move || {
+            let result = asr1_update::stage(&release)
+                .and_then(|staged| asr1_update::replace(&staged))
+                .map_err(|error| error.to_string());
+            let _ = tx.send(UpdateMsg::Installed(result));
+        });
+    }
+
+    fn poll_update(&mut self, ctx: &egui::Context) {
+        while let Ok(message) = self.update_rx.try_recv() {
+            match message {
+                UpdateMsg::Checked(Ok(Some(release))) => {
+                    self.update_busy = false;
+                    self.update_release = Some(release);
+                    self.update_status = None;
+                }
+                UpdateMsg::Checked(Ok(None)) => {
+                    self.update_busy = false;
+                    self.update_release = None;
+                    self.update_status = Some(table(self.lang).update_none.to_string());
+                }
+                UpdateMsg::Checked(Err(error)) => {
+                    self.update_busy = false;
+                    self.update_status = Some(error);
+                }
+                UpdateMsg::Installed(Ok(path)) => {
+                    self.update_busy = false;
+                    self.update_status = Some(table(self.lang).update_ready.to_string());
+                    let _ = asr1_update::restart(&path);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                UpdateMsg::Installed(Err(error)) => {
+                    self.update_busy = false;
+                    self.update_status = Some(format!(
+                        "{}: {error}",
+                        table(self.lang).update_failed
+                    ));
+                }
+            }
+        }
     }
 
     fn connect(&mut self) {
@@ -236,6 +320,22 @@ impl App {
                     .clicked()
                 {
                     self.reload();
+                }
+                if let Some(release) = self.update_release.clone() {
+                    let label = format!("{} {}", t.update_now, release.version);
+                    let button = egui::Button::new(
+                        RichText::new(label)
+                            .size(12.0)
+                            .strong()
+                            .color(theme::ON_ACCENT),
+                    )
+                    .min_size(Vec2::new(126.0, 26.0))
+                    .corner_radius(7)
+                    .fill(theme::ACCENT);
+                    if ui.add_enabled(!self.update_busy, button).clicked() {
+                        self.spawn_install();
+                    }
+                    ui.add_space(6.0);
                 }
                 ui.add_space(10.0);
                 widgets::battery_pill(ui, self.battery);
@@ -548,6 +648,66 @@ impl App {
             ui.add_space(14.0);
             ui.label(t.about_body);
         });
+        ui.add_space(12.0);
+        widgets::card(ui, t.updates_title, |ui| {
+            ui.horizontal(|ui| {
+                let action = if self.update_release.is_some() {
+                    t.update_now
+                } else {
+                    t.update_check
+                };
+                let filled = self.update_release.is_some();
+                let button = egui::Button::new(
+                    RichText::new(action)
+                        .size(12.0)
+                        .strong()
+                        .color(if filled { theme::ON_ACCENT } else { theme::TEXT }),
+                )
+                .min_size(Vec2::new(180.0, 30.0))
+                .corner_radius(8)
+                .fill(if filled { theme::ACCENT } else { theme::CARD_HI });
+                if ui.add_enabled(!self.update_busy, button).clicked() {
+                    if self.update_release.is_some() {
+                        self.spawn_install();
+                    } else {
+                        self.spawn_check();
+                    }
+                }
+                if let Some(release) = &self.update_release {
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(format!("{} {}", t.update_now, release.version))
+                            .size(12.0)
+                            .color(theme::ACCENT),
+                    );
+                }
+                if let Some(status) = &self.update_status {
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(status).size(12.0).color(theme::MUTED));
+                }
+            });
+        });
+        ui.add_space(12.0);
+        widgets::card(ui, t.specs_title, |ui| {
+            let rows = [
+                (t.spec_sensor, "PAW3311".to_string()),
+                (t.spec_dpi, format!("18 000 {}", t.dpi_unit)),
+                (t.spec_poll, format!("1000 {}", t.hz_unit)),
+                (t.spec_link, format!("{} / USB-C", t.wireless)),
+            ];
+            egui::Grid::new("device_specs")
+                .num_columns(4)
+                .spacing(Vec2::new(18.0, 8.0))
+                .show(ui, |ui| {
+                    for (index, (name, value)) in rows.iter().enumerate() {
+                        widgets::row_label(ui, name, 150.0);
+                        ui.label(RichText::new(value).size(13.0).strong());
+                        if index % 2 == 1 {
+                            ui.end_row();
+                        }
+                    }
+                });
+        });
     }
 
     fn offline(&mut self, ui: &mut egui::Ui) {
@@ -607,6 +767,10 @@ fn slot_name(slot: usize, lang: Lang) -> String {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         theme::apply(ctx);
+        self.poll_update(ctx);
+        if self.update_busy {
+            ctx.request_repaint_after(Duration::from_millis(400));
+        }
         egui::TopBottomPanel::top("header")
             .exact_height(72.0)
             .frame(
