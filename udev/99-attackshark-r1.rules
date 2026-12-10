@@ -1,19 +1,4 @@
-# Attack Shark R1 (1d57:fa60 receiver, 1d57:fa61 wired)
-# Grants the logged-in desktop user access to the vendor HID collection
-# (usage page 0x000B, interface MI_02) without root.
-#
-# Install:
-#   sudo install -m 0644 udev/99-attackshark-r1.rules /etc/udev/rules.d/
-#   sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw
-# Then replug the mouse (or its receiver).
-
-# Receiver / wired dongle - configuration interface only.
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa60", \
-  TAG+="uaccess", MODE="0660", GROUP="input"
-
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa61", \
-  TAG+="uaccess", MODE="0660", GROUP="input"
-
-# Same, for the usb_device node when a client needs raw control transfers.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa60", TAG+="uaccess", MODE="0660", GROUP="input"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa61", TAG+="uaccess", MODE="0660", GROUP="input"
 SUBSYSTEM=="usb", ATTR{idVendor}=="1d57", ATTR{idProduct}=="fa60", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTR{idVendor}=="1d57", ATTR{idProduct}=="fa61", TAG+="uaccess"
