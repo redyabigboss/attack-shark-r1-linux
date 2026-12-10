@@ -280,13 +280,6 @@ impl App {
             }
             ui.add_space(6.0);
         }
-        let footer = ui.available_height();
-        if footer > 60.0 {
-            ui.add_space(footer - 66.0);
-            ui.separator();
-            ui.add_space(6.0);
-            ui.label(RichText::new("1.0.0").size(11.0).color(theme::MUTED));
-        }
     }
 
     fn dpi_tab(&mut self, ui: &mut egui::Ui) {
@@ -319,7 +312,7 @@ impl App {
                             egui::DragValue::new(&mut value)
                                 .speed(25.0)
                                 .range(100..=18_000)
-                                .suffix(" dpi"),
+                                .suffix(format!(" {}", t.dpi_unit)),
                         )
                         .changed()
                     {
@@ -412,7 +405,7 @@ impl App {
                     ui.painter().text(
                         rect.center() + Vec2::new(0.0, 20.0),
                         egui::Align2::CENTER_CENTER,
-                        "Hz",
+                        t.hz_unit,
                         egui::FontId::proportional(12.0),
                         theme::MUTED,
                     );
@@ -426,7 +419,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(t.polling_live).size(12.0).color(theme::MUTED));
                 ui.label(
-                    RichText::new(format!("{} Hz", self.polling.hz()))
+                    RichText::new(format!("{} {}", self.polling.hz(), t.hz_unit))
                         .size(13.0)
                         .strong()
                         .color(theme::ACCENT),
