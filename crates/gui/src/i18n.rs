@@ -1,15 +1,3 @@
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Lang {
-    Ru,
-    En,
-}
-
-impl Lang {
-    pub fn ru(self) -> bool {
-        self == Self::Ru
-    }
-}
-
 pub struct Tr {
     pub tab_dpi: &'static str,
     pub tab_polling: &'static str,
@@ -99,96 +87,7 @@ pub struct Tr {
     pub slot_extra: &'static str,
 }
 
-pub const RU: Tr = Tr {
-    tab_dpi: "DPI",
-    tab_polling: "Polling",
-    tab_power: "Power",
-    tab_buttons: "Кнопки",
-    tab_about: "About",
-    dpi_title: "DPI Settings",
-    dpi_unit: "DPI",
-    hz_unit: "Hz",
-    sensor: "Sensor",
-    angle_snap: "Угловая привязка",
-    ripple_control: "Контроль пульсации",
-    reset: "Сброс DPI",
-    apply: "Подтвердить",
-    read: "Прочитать",
-    read_ok: "Значения прочитаны из мыши",
-    write_ok: "Записано",
-    polling_title: "Polling Rate",
-    polling_live: "Сейчас на мыши",
-    power_title: "Power",
-    deep_sleep: "Глубокий сон",
-    debounce: "Время реакции на нажатие кнопок",
-    minutes: "мин",
-    milliseconds: "мс",
-    battery: "Заряд",
-    low_battery: "Пора зарядить",
-    refresh: "Обновить",
-    buttons_title: "Кнопки",
-    none: "Отключено",
-    wired: "провод",
-    wireless: "2.4 GHz",
-    no_device: "Мышь не найдена",
-    no_device_hint: "Подключите приёмник или кабель и переподключите мышь.",
-    retry: "Искать снова",
-    tab_macros: "Макросы",
-    tab_profiles: "Профили",
-    macros_title: "Макросы",
-    macro_list: "Список",
-    macro_steps: "Шаги",
-    macro_name: "Название",
-    macro_add_down: "Клавиша вниз",
-    macro_add_up: "Клавиша вверх",
-    macro_add_delay: "Добавить паузу",
-    macro_play: "Проверить",
-    macro_empty: "Макросов пока нет",
-    macro_key: "Клавиша",
-    macro_delay: "Пауза",
-    macro_mouse: "Мышь",
-    macro_file: "Файл",
-    macro_export: "Экспорт",
-    macro_import: "Импорт",
-    profile_export: "Экспорт",
-    profile_import: "Импорт",
-    macro_record: "Запись",
-    macro_record_stop: "Стоп",
-    macro_run: "Включить макросы",
-    macro_stop: "Выключить макросы",
-    profiles_title: "Профили",
-    profile_save: "Сохранить текущий",
-    profile_apply: "Применить",
-    profile_delete: "Удалить",
-    profile_name: "Название профиля",
-    profile_empty: "Профилей пока нет",
-    about_title: "About",
-    about_body: "Нативная настройка Attack Shark R1 Linux.\nVID 1D57, PID FA60 (2.4 GHz) или FA61 (провод).\nЛицензия MIT.",
-    updates_title: "Обновления",
-    update_check: "Проверить обновления",
-    update_now: "Обновить",
-    update_none: "Установлена последняя версия",
-    update_downloading: "Загрузка обновления",
-    update_ready: "Обновление установлено",
-    update_failed: "Не удалось обновить",
-    specs_title: "Device",
-    spec_sensor: "Sensor",
-    spec_dpi: "Max DPI",
-    spec_poll: "Polling rate",
-    spec_link: "Connection",
-    slot_left: "Левая кнопка",
-    slot_right: "Правая кнопка",
-    slot_middle: "Средняя кнопка",
-    slot_dpi: "Кнопка DPI",
-    slot_mode: "Кнопка режима",
-    slot_forward: "Вперёд",
-    slot_backward: "Назад",
-    slot_wheel_down: "Колесо вниз",
-    slot_wheel_up: "Колесо вверх",
-    slot_extra: "Дополнительная",
-};
-
-pub const EN: Tr = Tr {
+pub const T: Tr = Tr {
     tab_dpi: "DPI",
     tab_polling: "Polling",
     tab_power: "Power",
@@ -277,86 +176,50 @@ pub const EN: Tr = Tr {
     slot_extra: "Extra",
 };
 
-pub fn table(lang: Lang) -> &'static Tr {
-    match lang {
-        Lang::Ru => &RU,
-        Lang::En => &EN,
-    }
-}
-
-pub const ACTIONS: &[(u8, &str, &str)] = &[
-    (0x01, "Отключено", "Disabled"),
-    (0x02, "Левый клик", "Left click"),
-    (0x03, "Правый клик", "Right click"),
-    (0x04, "Средний клик", "Middle click"),
-    (0x05, "Назад", "Backward"),
-    (0x06, "Вперёд", "Forward"),
-    (0x07, "Двойной клик", "Double click"),
-    (0x08, "Огонь", "Fire"),
-    (0x09, "Колесо вверх", "Scroll up"),
-    (0x0A, "Колесо вниз", "Scroll down"),
-    (0x0D, "Цикл DPI", "DPI cycle"),
-    (0x0E, "DPI плюс", "DPI plus"),
-    (0x0F, "DPI минус", "DPI minus"),
-    (0x10, "Точное прицеливание", "Easy aim"),
-    (0x11, "Клавиша клавиатуры", "Keyboard key"),
-    (0x12, "Макрос", "Macro"),
-    (0x15, "Медиаплеер", "Media player"),
-    (0x16, "Предыдущий трек", "Previous track"),
-    (0x17, "Следующий трек", "Next track"),
-    (0x18, "Пауза", "Play / pause"),
-    (0x19, "Стоп", "Stop"),
-    (0x1A, "Без звука", "Mute"),
-    (0x1B, "Громкость плюс", "Volume up"),
-    (0x1C, "Громкость минус", "Volume down"),
-    (0x1D, "Калькулятор", "Calculator"),
-    (0x1E, "Почта", "Email"),
-    (0x20, "Вперёд в браузере", "Browser forward"),
-    (0x21, "Назад в браузере", "Browser backward"),
-    (0x22, "Стоп в браузере", "Browser stop"),
-    (0x23, "Мой компьютер", "My computer"),
-    (0x24, "Обновить страницу", "Browser refresh"),
-    (0x25, "Домашняя страница", "Browser home"),
-    (0x26, "Поиск в браузере", "Browser search"),
-    (0x34, "Цикл профилей", "Profile cycle"),
-    (0x35, "Профиль плюс", "Profile up"),
-    (0x36, "Профиль минус", "Profile down"),
-    (0x3C, "Кнопка режима", "Mode key"),
-    (0x40, "Цикл герц", "Polling rate cycle"),
+pub const ACTIONS: &[(u8, &str)] = &[
+    (0x01, "Disabled"),
+    (0x02, "Left click"),
+    (0x03, "Right click"),
+    (0x04, "Middle click"),
+    (0x05, "Backward"),
+    (0x06, "Forward"),
+    (0x07, "Double click"),
+    (0x08, "Fire"),
+    (0x09, "Scroll up"),
+    (0x0A, "Scroll down"),
+    (0x0D, "DPI cycle"),
+    (0x0E, "DPI plus"),
+    (0x0F, "DPI minus"),
+    (0x10, "Easy aim"),
+    (0x11, "Keyboard key"),
+    (0x12, "Macro"),
+    (0x15, "Media player"),
+    (0x16, "Previous track"),
+    (0x17, "Next track"),
+    (0x18, "Play / pause"),
+    (0x19, "Stop"),
+    (0x1A, "Mute"),
+    (0x1B, "Volume up"),
+    (0x1C, "Volume down"),
+    (0x1D, "Calculator"),
+    (0x1E, "Email"),
+    (0x20, "Browser forward"),
+    (0x21, "Browser backward"),
+    (0x22, "Browser stop"),
+    (0x23, "My computer"),
+    (0x24, "Browser refresh"),
+    (0x25, "Browser home"),
+    (0x26, "Browser search"),
+    (0x34, "Profile cycle"),
+    (0x35, "Profile up"),
+    (0x36, "Profile down"),
+    (0x3C, "Mode key"),
+    (0x40, "Polling rate cycle"),
 ];
 
-pub fn action_name(code: u8, lang: Lang) -> String {
-    match ACTIONS.iter().find(|(c, _, _)| *c == code) {
-        Some((_, ru, en)) => {
-            if lang.ru() {
-                (*ru).to_string()
-            } else {
-                (*en).to_string()
-            }
-        }
+pub fn action_name(code: u8) -> String {
+    match ACTIONS.iter().find(|(c, _)| *c == code) {
+        Some((_, en)) => (*en).to_string(),
         None => format!("0x{code:02X}"),
     }
-}
-
-pub fn error_text(lang: Lang, raw: &str) -> String {
-    if !lang.ru() {
-        return raw.to_string();
-    }
-    let lower = raw.to_lowercase();
-    if lower.contains("did not answer") || lower.contains("handshake") {
-        return "Устройство не ответило".to_string();
-    }
-    if lower.contains("not found") {
-        return "Устройство не найдено".to_string();
-    }
-    if lower.contains("permission") || lower.contains("denied") {
-        return "Нет доступа к устройству".to_string();
-    }
-    if lower.contains("input is busy") {
-        return "Ввод занят другим приложением".to_string();
-    }
-    if lower.contains("busy") {
-        return "Устройство занято".to_string();
-    }
-    raw.to_string()
 }

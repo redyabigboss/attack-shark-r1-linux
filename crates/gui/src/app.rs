@@ -13,12 +13,11 @@ use asr1_host::keymap;
 use asr1_host::macros::{MacroSet, Step};
 use asr1_host::profiles::ProfileSet;
 
-use crate::i18n::{action_name, table, Lang, ACTIONS};
+use crate::i18n::{action_name, ACTIONS, T};
 use crate::theme;
 use crate::widgets;
 
 pub struct App {
-    lang: Lang,
     tab: Tab,
     dev: Option<Device>,
     error: Option<String>,
@@ -83,13 +82,8 @@ impl App {
             "about" => Tab::About,
             _ => Tab::Dpi,
         };
-        let lang = match std::env::var("ASR1_LANG").unwrap_or_default().as_str() {
-            "en" => Lang::En,
-            _ => Lang::Ru,
-        };
         let (update_tx, update_rx) = std::sync::mpsc::channel();
         let mut app = Self {
-            lang,
             update_tx,
             update_rx,
             update_release: None,
@@ -165,7 +159,7 @@ impl App {
             return;
         }
         self.update_busy = true;
-        self.update_status = Some(table(self.lang).update_downloading.to_string());
+        self.update_status = Some(T.update_downloading.to_string());
         let tx = self.update_tx.clone();
         std::thread::spawn(move || {
             let result = asr1_update::stage(&release)
@@ -186,7 +180,7 @@ impl App {
                 UpdateMsg::Checked(Ok(None)) => {
                     self.update_busy = false;
                     self.update_release = None;
-                    self.update_status = Some(table(self.lang).update_none.to_string());
+                    self.update_status = Some(T.update_none.to_string());
                 }
                 UpdateMsg::Checked(Err(error)) => {
                     self.update_busy = false;
@@ -194,16 +188,13 @@ impl App {
                 }
                 UpdateMsg::Installed(Ok(path)) => {
                     self.update_busy = false;
-                    self.update_status = Some(table(self.lang).update_ready.to_string());
+                    self.update_status = Some(T.update_ready.to_string());
                     let _ = asr1_update::restart(&path);
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
                 UpdateMsg::Installed(Err(error)) => {
                     self.update_busy = false;
-                    self.update_status = Some(format!(
-                        "{}: {error}",
-                        table(self.lang).update_failed
-                    ));
+                    self.update_status = Some(format!("{}: {error}", T.update_failed));
                 }
             }
         }
@@ -255,7 +246,7 @@ impl App {
             Ok(())
         })();
         match result {
-            Ok(()) => self.status = Some(table(self.lang).read_ok.to_string()),
+            Ok(()) => self.status = Some(T.read_ok.to_string()),
             Err(e) => self.error = Some(e),
         }
     }
@@ -267,7 +258,7 @@ impl App {
         match dev.write_report(&report) {
             Ok(()) => {
                 self.error = None;
-                self.status = Some(table(self.lang).write_ok.to_string());
+                self.status = Some(T.write_ok.to_string());
             }
             Err(e) => self.error = Some(e.to_string()),
         }
@@ -323,7 +314,7 @@ impl App {
     }
 
     fn header(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         ui.horizontal(|ui| {
             let size = self.logo.size_vec2();
             let height = 30.0;
@@ -341,23 +332,6 @@ impl App {
                 ui.label(RichText::new(sub).size(11.0).color(theme::MUTED));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                for (code, lang) in [("EN", Lang::En), ("RU", Lang::Ru)] {
-                    let selected = self.lang == lang;
-                    let mut text = RichText::new(code).size(12.0);
-                    text = if selected {
-                        text.strong().color(theme::ON_ACCENT)
-                    } else {
-                        text.color(theme::MUTED)
-                    };
-                    let button = egui::Button::new(text)
-                        .min_size(Vec2::new(36.0, 26.0))
-                        .corner_radius(7)
-                        .fill(if selected { theme::ACCENT } else { theme::CARD });
-                    if ui.add(button).clicked() {
-                        self.lang = lang;
-                    }
-                }
-                ui.add_space(6.0);
                 if ui
                     .add(
                         egui::Button::new(RichText::new(t.read).size(12.0))
@@ -398,7 +372,7 @@ impl App {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         let items = [
             (Tab::Dpi, t.tab_dpi),
             (Tab::Polling, t.tab_polling),
@@ -433,7 +407,7 @@ impl App {
     }
 
     fn dpi_tab(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         widgets::card(ui, t.dpi_title, |ui| {
             for i in 0..8 {
                 ui.horizontal(|ui| {
@@ -514,7 +488,7 @@ impl App {
     }
 
     fn polling_tab(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         widgets::card(ui, t.polling_title, |ui| {
             let options = [
                 (PollingRate::Hz125, "125"),
@@ -579,7 +553,7 @@ impl App {
     }
 
     fn power_tab(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         widgets::card(ui, t.power_title, |ui| {
             let rows: [(&str, &mut u8, u8, u8, &str); 2] = [
                 (
@@ -634,7 +608,7 @@ impl App {
     }
 
     fn buttons_tab(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         widgets::card(ui, t.buttons_title, |ui| {
             let half = (ui.available_width() - 24.0) / 2.0;
             let label_w = 120.0;
@@ -648,7 +622,7 @@ impl App {
                             let Some(&slot) = SLOTS.get(row + column * rows) else {
                                 continue;
                             };
-                            let label = slot_name(slot, self.lang);
+                            let label = slot_name(slot);
                             widgets::row_label(ui, &label, label_w);
                             let width = (half - label_w - 12.0).max(110.0);
                             let mut code = self.buttons.entries[slot][0];
@@ -659,7 +633,7 @@ impl App {
                             } else if code == 0x12 {
                                 format!("Macro {}", param.max(1))
                             } else {
-                                action_name(code, self.lang)
+                                action_name(code)
                             };
                             if egui::ComboBox::from_id_salt(("btn", slot))
                                 .selected_text(selected)
@@ -670,8 +644,7 @@ impl App {
                                         param = 0;
                                         changed = true;
                                     }
-                                    for (value, ru, en) in ACTIONS {
-                                        let label = if self.lang.ru() { *ru } else { *en };
+                                    for (value, label) in ACTIONS {
                                         if *value == 0x12 {
                                             for index in 1..=macros {
                                                 let picked =
@@ -684,7 +657,7 @@ impl App {
                                             }
                                             continue;
                                         }
-                                        if ui.selectable_value(&mut code, *value, label).changed()
+                                        if ui.selectable_value(&mut code, *value, *label).changed()
                                         {
                                             param = 0;
                                             changed = true;
@@ -706,7 +679,7 @@ impl App {
     }
 
     fn macros_tab(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         let names: Vec<String> = self
             .macros
             .macros
@@ -1103,7 +1076,6 @@ impl App {
                     .and_then(|slot| slot.clone());
                 if let Some(text) = notice {
                     ui.add_space(10.0);
-                    let text = crate::i18n::error_text(self.lang, &text);
                     ui.label(RichText::new(text).size(12.0).color(theme::MUTED));
                 }
             });
@@ -1187,7 +1159,7 @@ impl App {
     }
 
     fn profiles_tab(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         let names: Vec<String> = self
             .profiles
             .profiles
@@ -1362,7 +1334,7 @@ impl App {
     }
 
     fn about_tab(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         widgets::card(ui, t.about_title, |ui| {
             ui.horizontal(|ui| {
                 ui.add(egui::Image::new((self.mark.id(), Vec2::new(64.0, 64.0))));
@@ -1370,7 +1342,7 @@ impl App {
                 ui.vertical(|ui| {
                     ui.add_space(6.0);
                     ui.label(RichText::new("Attack Shark R1 Linux").size(17.0).strong());
-                    ui.label(RichText::new("1.0.0").size(12.0).color(theme::MUTED));
+                    ui.label(RichText::new(env!("CARGO_PKG_VERSION")).size(12.0).color(theme::MUTED));
                 });
             });
             ui.add_space(14.0);
@@ -1439,12 +1411,12 @@ impl App {
     }
 
     fn offline(&mut self, ui: &mut egui::Ui) {
-        let t = table(self.lang);
+        let t = &T;
         widgets::card(ui, t.no_device, |ui| {
             ui.label(RichText::new(t.no_device_hint).color(theme::MUTED));
             ui.add_space(10.0);
             if let Some(err) = &self.error {
-                let text = crate::i18n::error_text(self.lang, err);
+                let text = err.clone();
                 ui.label(RichText::new(text).size(12.0).color(theme::ERROR));
             }
             ui.add_space(12.0);
@@ -1474,8 +1446,8 @@ fn load_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> egui::TextureH
 
 const SLOTS: [usize; 9] = [0, 1, 2, 3, 4, 6, 7, 16, 17];
 
-fn slot_name(slot: usize, lang: Lang) -> String {
-    let t = table(lang);
+fn slot_name(slot: usize) -> String {
+    let t = &T;
     let base = match slot {
         0 => t.slot_left,
         1 => t.slot_right,
@@ -1524,13 +1496,13 @@ impl eframe::App for App {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(err) = &self.error {
-                        let text = crate::i18n::error_text(self.lang, err);
+                        let text = err.clone();
                         ui.label(RichText::new(text).size(12.0).color(theme::ERROR));
                     } else if let Some(status) = &self.status {
                         ui.label(RichText::new(status).size(12.0).color(theme::MUTED));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let t = table(self.lang);
+                        let t = &T;
                         let enabled = self.dev.is_some()
                             && !matches!(self.tab, Tab::About | Tab::Macros | Tab::Profiles);
                         let button = egui::Button::new(

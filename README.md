@@ -49,7 +49,7 @@ Everything the client writes goes through the vendor configuration collection of
 | Deep sleep timer, key response time | ✅ Works | Report `0x05` |
 | Button map, nine physical buttons, 37 actions | ✅ Works | Report `0x08`, reserved slots passed through, slot mirror handled |
 | Battery level | ✅ Works | Notification report `03 10 40 01 08` |
-| English / Russian interface | ✅ Works | Switch in the header |
+| Interface language | English only | No translation layer |
 | Self-update | ✅ Works | GitHub release, SHA-256 checked, AppImage replaced in place |
 | Lighting | — | No tab by design: the client never changes mode, brightness, speed or colour |
 | Macros: steps, recording, playback, import and export | ✅ Works | Host side, steps stored in `macros.json`, played through `uinput` |
@@ -129,7 +129,7 @@ The window has seven pages:
 
 Macros are host side, exactly like the Windows software: the mouse only stores the macro number on the button. Press `Enable macros` in the Macros page (or run `asr1 daemon`) and the client grabs the mouse, swallows the buttons that carry a macro and plays the steps through `uinput`. The grab is released when the window closes or the service stops, and `Esc` ends a recording.
 
-`Read` reloads every block from the mouse and drops unsaved edits. `Apply` writes the block of the current page only. The interface is available in English and Russian; the language switch is in the header.
+`Read` reloads every block from the mouse and drops unsaved edits. `Apply` writes the block of the current page only. The interface is English only.
 
 ## Command line
 
