@@ -1,0 +1,10 @@
+[package]
+name = "attackshark-device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+attackshark-protocol = { path = "../protocol" }
+libc = "0.2"
+thiserror = "1"

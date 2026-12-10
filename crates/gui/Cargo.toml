@@ -1,0 +1,15 @@
+[package]
+name = "attackshark-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "attackshark-r1"
+path = "src/main.rs"
+
+[dependencies]
+attackshark-protocol = { path = "../protocol" }
+attackshark-device = { path = "../device" }
+eframe = { version = "0.32", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui = "0.32"
